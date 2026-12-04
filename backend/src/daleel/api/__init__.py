@@ -1,0 +1,1 @@
+"""The HTTP API (FastAPI) under /api/v1. Routes are thin: they parse, call a service, and shape the answer."""

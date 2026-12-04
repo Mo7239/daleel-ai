@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------- secrets (never, in any folder)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ---------------------------------------------------------------- environments and models
+myenv/
+voice-env/
+.venv/
+venv/
+models/
+node_modules/
+
+# ---------------------------------------------------------------- python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---------------------------------------------------------------- frontend build
+frontend/dist/
+frontend/dist-ssr/
+*.local
+
+# ---------------------------------------------------------------- runtime data (made while the app runs)
+backend/media/
+backend/.qdrant/
+.qdrant/
+data/voice/
+data/documents/uploads/
+data/documents/incoming/
+
+# ---------------------------------------------------------------- private evaluation (never share)
+data/private/
+ground_truth.json
+
+# ---------------------------------------------------------------- experiments and one-off tools
+backend/brochures/
+backend/try_image_readers*.py
+voice-test/
+test.py
+apply_batch_*.py
+add_agent_scenarios_*.py
+backend/scripts/apply_batch_*.py
+
+# ---------------------------------------------------------------- local artifacts
+*.sqlite
+*.log
+.DS_Store
+Thumbs.db
+.idea/

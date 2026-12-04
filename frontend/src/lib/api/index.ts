@@ -1,0 +1,50 @@
+// The app's two API clients — one per site, each with its own token — and their auth functions.
+import { customerAuth, staffAuth } from './auth'
+import { ApiClient } from './client'
+import { unitsApi } from './units'
+
+export const webApi = new ApiClient({ site: 'web' })
+export const staffApi = new ApiClient({ site: 'staff' })
+
+export const customer = customerAuth(webApi)
+export const staff = staffAuth(staffApi)
+export const units = unitsApi(webApi)
+
+export { customerAuth, staffAuth } from './auth'
+export type { CustomerAuth, StaffAuth } from './auth'
+export { ApiClient } from './client'
+export type { SessionEvent, Site } from './client'
+export { ApiError, isApiError } from './errors'
+export type * from './types'
+export { unitsApi } from './units'
+export type * from './units'
+export { bookingsApi } from './bookings'
+export type * from './bookings'
+export { chatApi } from './chat'
+export type * from './chat'
+export { meApi } from './me'
+export type * from './me'
+export { recommendationsApi } from './recommendations'
+export type * from './recommendations'
+export { teamApi } from './team'
+export type * from './team'
+export { requestsApi } from './requests'
+export type * from './requests'
+export { viewingsBoardApi } from './viewingsBoard'
+export type * from './viewingsBoard'
+export { customersApi, STAGE_AR, STAGES } from './customers'
+export type * from './customers'
+export { remindersApi } from './reminders'
+export type * from './reminders'
+export { unitsDeskApi } from './unitsDesk'
+export type * from './unitsDesk'
+export { pricesApi } from './prices'
+export type * from './prices'
+export { offersApi } from './offers'
+export type * from './offers'
+export { docsApi, KIND_AR } from './docs'
+export type * from './docs'
+export { supportApi, supportDeskApi } from './support'
+export type * from './support'
+export { GOVERNORATES, MARKET_AR, projectsApi } from './projects'
+export type * from './projects'

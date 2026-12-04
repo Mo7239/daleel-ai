@@ -1,0 +1,1 @@
+"""Routers, one per area. Each route: parse → one service call → shape the answer."""

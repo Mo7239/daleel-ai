@@ -1,0 +1,168 @@
+/* Daleel's design tokens — the ONE place colours and fonts are defined (from the approved Brand board).
+   Tailwind turns every --color-* into utilities: bg-ink, text-cream, border-line, from-bronze ...
+   RTL rule: never ml-/mr-/left-/right-/text-left. Use ms-/me-/start-/end-/text-start (they flip by themselves). */
+@import 'tailwindcss';
+/* where the classes are: all of src/ (stated, so the team dashboard — whose page lives in staff/ — finds them too) */
+@source '../';
+
+@import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+@import '@fontsource/ibm-plex-sans-arabic/arabic-700.css';
+@import '@fontsource/ibm-plex-sans-arabic/latin-400.css';
+@import '@fontsource/ibm-plex-sans-arabic/latin-600.css';
+@import '@fontsource/reem-kufi/arabic-500.css';
+@import '@fontsource/reem-kufi/arabic-700.css';
+
+@theme {
+  /* surfaces */
+  --color-ink: #0a0908; /* the page background */
+  --color-card: #14120f;
+  --color-surface: #1a1714;
+  --color-line: rgb(237 230 218 / 0.1); /* hairline borders */
+  --color-line-strong: rgb(237 230 218 / 0.16);
+
+  /* text */
+  --color-cream: #ede6da; /* main text */
+  --color-soft: #bdb5a8; /* labels */
+  --color-muted: #a9a195; /* secondary text */
+  --color-faint: #8c8579; /* hints, placeholders */
+
+  /* brand */
+  --color-bronze: #d4a26c;
+  --color-bronze-deep: #a8763f;
+  --color-bronze-line: #b5834f; /* focus rings, the corner frame */
+  --color-on-bronze: #140f0a; /* text on a bronze button */
+  --color-graphite: #7a7771;
+  --color-graphite-deep: #3e3b38;
+
+  /* states */
+  --color-ok: #9dbf8e;
+  --color-ok-text: #b9d6ab;
+  --color-warn: #e3b05a;
+  --color-warn-text: #ebc27c;
+  --color-late: #ef8a6b;
+  --color-late-text: #f3a88f;
+
+  /* type */
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-kufi: 'Reem Kufi', 'IBM Plex Sans Arabic', sans-serif; /* headings: square kufi like the logo */
+
+  /* motion */
+  --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --animate-rise: rise 0.7s var(--ease-out-soft) both;
+  --animate-shimmer: shimmer 2.2s linear infinite; /* the chat's status line: light passing over the text */
+  --animate-shake: shake 1s ease-in-out infinite; /* the voice screen: the microphone while Daleel prepares its answer */
+  --animate-ring: ring 1.6s ease-out infinite; /* the voice screen: rings leaving the logo while Daleel speaks */
+  @keyframes shake {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    20% {
+      transform: rotate(-10deg) translateX(-4px);
+    }
+    40% {
+      transform: rotate(8deg) translateX(4px);
+    }
+    60% {
+      transform: rotate(-5deg) translateX(-2px);
+    }
+    80% {
+      transform: rotate(3deg) translateX(1px);
+    }
+  }
+  @keyframes ring {
+    from {
+      transform: scale(1);
+      opacity: 0.6;
+    }
+    to {
+      transform: scale(1.45);
+      opacity: 0;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+      filter: blur(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background: var(--color-ink);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    min-height: 100dvh;
+    margin: 0;
+  }
+  ::selection {
+    background: rgb(212 162 108 / 0.35);
+    color: var(--color-cream);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-bronze-line);
+    outline-offset: 3px;
+  }
+  /* numbers keep a fixed width (prices, codes, tables) */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* everything moving stops for people who asked their system for less motion */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Sections that rise into place while scrolling (components/ui/Reveal.tsx): the block fades up when it comes into view,
+   then its items (.reveal-item, --i = their order) follow one after another. Hidden only while waiting to be seen. */
+.reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.8s var(--ease-out-soft),
+    transform 0.8s var(--ease-out-soft);
+}
+.reveal[data-shown] {
+  opacity: 1;
+  transform: none;
+}
+.reveal .reveal-item {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.7s var(--ease-out-soft),
+    transform 0.7s var(--ease-out-soft);
+  transition-delay: calc(120ms + min(var(--i, 0), 6) * 80ms);
+}
+.reveal[data-shown] .reveal-item {
+  opacity: 1;
+  transform: none;
+}

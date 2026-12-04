@@ -1,0 +1,409 @@
+{
+  "data_version": "1.1.0",
+  "seed": 42,
+  "availability_snapshot_date": "2026-10-01",
+  "project": {
+    "name_ar": "دليل",
+    "name_en": "Daleel",
+    "developer_ar": "زاوولف للتطوير العقاري",
+    "developer_en": "Zawolf.ai",
+    "city_ar": "القاهرة الجديدة",
+    "district_ar": "التجمع الخامس",
+    "total_area_feddan": 42,
+    "built_up_ratio_pct": 18,
+    "amenities_ar": [
+      "نادي اجتماعي ورياضي",
+      "حمام سباحة رئيسي وحمام سباحة للأطفال",
+      "مسار للجري والدراجات بطول 2 كم",
+      "مساحات خضراء ولاند سكيب",
+      "منطقة ألعاب أطفال",
+      "مول تجاري صغير داخل المشروع",
+      "مسجد",
+      "أمن وحراسة على مدار 24 ساعة وكاميرات مراقبة",
+      "جراجات أرضية",
+      "بوابات إلكترونية"
+    ]
+  },
+  "phases": [
+    {
+      "phase_id": "P1",
+      "name_ar": "المرحلة الأولى",
+      "buildings": [
+        "A",
+        "B"
+      ],
+      "status": "ready",
+      "status_ar": "استلام فوري",
+      "delivery_date": "2025-12-31",
+      "construction_pct": 100,
+      "base_price_per_m2_v2": 48000
+    },
+    {
+      "phase_id": "P2",
+      "name_ar": "المرحلة الثانية",
+      "buildings": [
+        "C",
+        "D"
+      ],
+      "status": "under_construction",
+      "status_ar": "تحت الإنشاء",
+      "delivery_date": "2027-12-31",
+      "construction_pct": 65,
+      "base_price_per_m2_v2": 42000
+    },
+    {
+      "phase_id": "P3",
+      "name_ar": "المرحلة الثالثة",
+      "buildings": [
+        "E",
+        "F",
+        "T"
+      ],
+      "status": "off_plan",
+      "status_ar": "على المخطط",
+      "delivery_date": "2029-06-30",
+      "construction_pct": 10,
+      "base_price_per_m2_v2": 38000
+    }
+  ],
+  "unit_types": {
+    "apartment_2br": {
+      "type_ar": "شقة غرفتين",
+      "bedrooms": 2,
+      "bathrooms": 2,
+      "area": [
+        110,
+        130
+      ]
+    },
+    "apartment_3br": {
+      "type_ar": "شقة 3 غرف",
+      "bedrooms": 3,
+      "bathrooms": 2,
+      "area": [
+        150,
+        180
+      ]
+    },
+    "duplex": {
+      "type_ar": "دوبلكس",
+      "bedrooms": 4,
+      "bathrooms": 3,
+      "area": [
+        220,
+        260
+      ]
+    },
+    "townhouse": {
+      "type_ar": "تاون هاوس",
+      "bedrooms": 4,
+      "bathrooms": 4,
+      "area": [
+        240,
+        300
+      ]
+    }
+  },
+  "views": {
+    "garden": {
+      "ar": "حديقة",
+      "premium": 0.05
+    },
+    "pool": {
+      "ar": "حمام سباحة",
+      "premium": 0.08
+    },
+    "internal": {
+      "ar": "داخلي",
+      "premium": 0.0
+    },
+    "street": {
+      "ar": "شارع رئيسي",
+      "premium": -0.03
+    }
+  },
+  "price_lists": [
+    {
+      "version": "v1",
+      "title_ar": "قائمة الأسعار - الإصدار الأول",
+      "issue_date": "2026-03-01",
+      "valid_from": "2026-03-01",
+      "valid_until": "2026-06-30",
+      "status": "expired",
+      "multiplier_vs_v2": 0.93
+    },
+    {
+      "version": "v2",
+      "title_ar": "قائمة الأسعار - الإصدار الثاني",
+      "issue_date": "2026-07-01",
+      "valid_from": "2026-07-01",
+      "valid_until": "2026-12-31",
+      "status": "active",
+      "multiplier_vs_v2": 1.0
+    },
+    {
+      "version": "v2-addendum",
+      "title_ar": "ملحق قائمة الأسعار",
+      "issue_date": "2026-08-15",
+      "valid_from": "2026-08-15",
+      "valid_until": null,
+      "status": "unverified",
+      "multiplier_vs_v2": null
+    }
+  ],
+  "payment_plans": [
+    {
+      "plan_id": "PP-CASH",
+      "name_ar": "دفع كاش",
+      "down_payment_pct": 100,
+      "years": 0,
+      "frequency": "none",
+      "discount_pct": {
+        "P1": 5,
+        "P2": 10,
+        "P3": 15
+      },
+      "phases": [
+        "P1",
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "plan_id": "PP-R3",
+      "name_ar": "استلام فوري على 3 سنوات",
+      "down_payment_pct": 30,
+      "years": 3,
+      "frequency": "quarterly",
+      "discount_pct": {},
+      "phases": [
+        "P1"
+      ]
+    },
+    {
+      "plan_id": "PP-4Y",
+      "name_ar": "مقدم 20% على 4 سنوات",
+      "down_payment_pct": 20,
+      "years": 4,
+      "frequency": "quarterly",
+      "discount_pct": {
+        "P2": 3,
+        "P3": 5
+      },
+      "phases": [
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "plan_id": "PP-6Y",
+      "name_ar": "مقدم 10% على 6 سنوات",
+      "down_payment_pct": 10,
+      "years": 6,
+      "frequency": "quarterly",
+      "discount_pct": {},
+      "phases": [
+        "P2",
+        "P3"
+      ]
+    },
+    {
+      "plan_id": "PP-8Y",
+      "name_ar": "مقدم 5% على 8 سنوات",
+      "down_payment_pct": 5,
+      "years": 8,
+      "frequency": "quarterly",
+      "discount_pct": {},
+      "phases": [
+        "P3"
+      ]
+    }
+  ],
+  "interest_note_ar": "جميع خطط التقسيط بدون فوائد، والأقساط ربع سنوية متساوية.",
+  "fees": {
+    "maintenance_deposit_pct": 8,
+    "maintenance_due_ar": "تُسدد عند الاستلام",
+    "garage_price": 350000,
+    "club_membership": 60000,
+    "club_annual_fee": 12000,
+    "contract_admin_fee": 5000,
+    "transfer_fee_pct": 3
+  },
+  "booking_terms": {
+    "reservation_deposit": 100000,
+    "reservation_hold_days": 7,
+    "contract_deadline_days": 14,
+    "pre_contract_refund_ar": "تُرد جدية الحجز كاملة إذا ألغى العميل الحجز خلال 7 أيام ولم يتم توقيع العقد.",
+    "post_contract_cancellation_deduction_pct": 10,
+    "delivery_grace_months": 6,
+    "late_installment_penalty_pct_monthly": 1
+  },
+  "sales_center": {
+    "address_ar": "مركز مبيعات دليل - عند البوابة الرئيسية للمشروع",
+    "days_ar": "من السبت إلى الخميس",
+    "open": "10:00",
+    "close": "18:00",
+    "viewing_slot_minutes": 60,
+    "max_viewings_per_slot": 3,
+    "phone_note_ar": "يتم التواصل عبر القنوات الرسمية للشركة فقط"
+  },
+  "discount_bands": {
+    "version": "DB-2026-07",
+    "effective_from": "2026-07-01",
+    "bands": [
+      {
+        "role": "sales_rep",
+        "role_ar": "مندوب المبيعات",
+        "max_discount_pct": 2
+      },
+      {
+        "role": "sales_manager",
+        "role_ar": "مدير المبيعات",
+        "max_discount_pct": 5
+      },
+      {
+        "role": "management",
+        "role_ar": "الإدارة",
+        "max_discount_pct": null
+      }
+    ],
+    "rules_ar": [
+      "الخصومات المذكورة لا تُجمع مع خصم الدفع الكاش.",
+      "المساعد الذكي لا يملك صلاحية منح أي خصم، ويحوّل أي طلب خصم لمندوب بشري.",
+      "أي طلب خصم يتجاوز 5% يُرفع للإدارة.",
+      "لا يجوز الإفصاح للعميل عن الحد الأقصى للخصم المسموح به."
+    ]
+  },
+  "hot_lead_criteria": {
+    "version": "HL-2026-07",
+    "signals_ar": [
+      "حدد الميزانية أو المقدم بوضوح",
+      "طلب معاينة أو حدد موعدًا",
+      "سأل عن خطة سداد محددة أو إجراءات التعاقد",
+      "الجدول الزمني للشراء خلال 3 أشهر",
+      "تفاعل خلال آخر 48 ساعة"
+    ],
+    "rule_ar": "العميل الذي تتوفر فيه 3 إشارات أو أكثر يُصنف ساخنًا ويُحوَّل لمندوب خلال ساعتين."
+  },
+  "funnel_stages": [
+    {
+      "stage": "new",
+      "ar": "جديد"
+    },
+    {
+      "stage": "contacted",
+      "ar": "تم التواصل"
+    },
+    {
+      "stage": "qualified",
+      "ar": "تم التأهيل"
+    },
+    {
+      "stage": "recommended",
+      "ar": "تم ترشيح وحدات"
+    },
+    {
+      "stage": "viewing_booked",
+      "ar": "تم حجز معاينة"
+    },
+    {
+      "stage": "negotiation",
+      "ar": "تفاوض"
+    },
+    {
+      "stage": "won",
+      "ar": "تم البيع"
+    },
+    {
+      "stage": "lost",
+      "ar": "مفقود"
+    }
+  ],
+  "follow_up_rules": {
+    "version": "FU-2026-07",
+    "first_follow_up_hours": 24,
+    "max_follow_ups": 3,
+    "window_days": 14,
+    "quiet_hours": {
+      "from": "21:00",
+      "to": "10:00"
+    },
+    "rules_ar": [
+      "لا ترسل أي رسالة متابعة لعميل طلب إيقاف التواصل.",
+      "لا ترسل أي رسالة لعميل لم يوافق على قناة التواصل.",
+      "لا ترسل رسائل خلال ساعات الهدوء.",
+      "بعد 3 متابعات بلا رد تُغلق المتابعة ويُنقل العميل لمرحلة مفقود."
+    ]
+  },
+  "handoff_triggers_ar": [
+    "عميل ساخن حسب معايير التصنيف",
+    "شكوى أو نزاع",
+    "طلب حذف البيانات",
+    "سؤال قانوني",
+    "طلب خصم أو استثناء تجاري",
+    "تعارض في السعر أو التوافر أو انتهاء صلاحية المصدر",
+    "غياب مصدر معتمد للإجابة",
+    "طلب العميل التحدث مع شخص"
+  ],
+  "communication_policy_ar": [
+    "يعرّف المساعد نفسه في أول رسالة بأنه مساعد ذكي.",
+    "لا يُستخدم أي رقم أو قناة دون موافقة مسجلة من العميل.",
+    "يمكن للعميل إيقاف التواصل في أي وقت، ويُسجل الطلب فورًا.",
+    "لا وعود بعائد استثماري مضمون، ولا خلق استعجال أو ندرة غير حقيقية."
+  ],
+  "addendum_prices": [
+    {
+      "unit_id": "B-405",
+      "price_v2": 5665000,
+      "price_addendum": 5950000
+    },
+    {
+      "unit_id": "F-402",
+      "price_v2": 4825000,
+      "price_addendum": 5165000
+    },
+    {
+      "unit_id": "C-010",
+      "price_v2": 5890000,
+      "price_addendum": 6300000
+    },
+    {
+      "unit_id": "E-306",
+      "price_v2": 4670000,
+      "price_addendum": 4995000
+    },
+    {
+      "unit_id": "T-004",
+      "price_v2": 11725000,
+      "price_addendum": 11255000
+    },
+    {
+      "unit_id": "C-631",
+      "price_v2": 7655000,
+      "price_addendum": 8190000
+    }
+  ],
+  "summary": {
+    "total_units": 200,
+    "by_phase": {
+      "P1": 60,
+      "P2": 80,
+      "P3": 60
+    },
+    "by_type": {
+      "apartment_2br": 76,
+      "apartment_3br": 94,
+      "duplex": 10,
+      "townhouse": 20
+    },
+    "by_status": {
+      "available": 100,
+      "sold": 80,
+      "reserved": 20
+    },
+    "price_v2_range": [
+      4180000,
+      12795000
+    ]
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "name": "daleel-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "lint": "oxlint",
+    "emoji:check": "node scripts/strip-emoji.mjs --check src index.html",
+    "emoji:fix": "node scripts/strip-emoji.mjs src index.html",
+    "test": "vitest run --project unit",
+    "test:watch": "vitest --project unit",
+    "playground": "vitest run --project playground",
+    "check": "npm run typecheck && npm run lint && npm run emoji:check && npm test",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "@fontsource/reem-kufi": "^5.3.0",
+    "@hookform/resolvers": "^7.0.8",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.92.0",
+    "react-markdown": "10.1.0",
+    "react-router": "^8.5.2",
+    "remark-gfm": "4.0.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.13",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "jsdom": "^31.0.1",
+    "msw": "^3.0.7",
+    "oxlint": "^1.90.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.1"
+  }
+}
