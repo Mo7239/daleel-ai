@@ -2,6 +2,7 @@
 
     GET    /staff/projects                    every project: market, place, state, counts (admins)
     POST   /staff/projects                    a new project (admins)
+    PATCH  /staff/projects/{code}             changed: all but the market and the prefix (admins)
     POST   /staff/projects/{code}/delete      gone, the name typed again; refused while anything hangs on it (admins)
     GET    /staff/projects/options?market=    the picker: ready projects first (whole team)
     POST   /staff/projects/{code}/buildings   a building while adding a unit (whole team)
@@ -18,6 +19,7 @@ from daleel.services.projects_desk import (
     BuildingIn,
     BuildingOut,
     DeleteIn,
+    ProjectEditIn,
     ProjectIn,
     ProjectOption,
     ProjectRow,
@@ -42,6 +44,11 @@ async def options(who: ActiveStaffDep, c: ContainerDep, market: Market | None = 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create(body: ProjectIn, who: AdminDep, c: ContainerDep) -> ProjectRow:
     return await c.projects_desk.create(who.subject_id, body)
+
+
+@router.patch("/{code}")
+async def edit(code: Code, body: ProjectEditIn, who: AdminDep, c: ContainerDep) -> ProjectRow:
+    return await c.projects_desk.edit(who.subject_id, code, body)
 
 
 @router.post("/{code}/delete", status_code=status.HTTP_204_NO_CONTENT)

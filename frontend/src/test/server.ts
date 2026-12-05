@@ -21,4 +21,7 @@ const supportQuiet = [
   http.get(`${API}/staff/support/count`, () => HttpResponse.json({ waiting: 0 })),
 ]
 
-export const server = setupServer(voiceOff, ...supportQuiet, projectsQuiet)
+// A project's layouts (the new-unit form's 3D tour, batch T3): none, unless a test says otherwise.
+const noLayouts = http.get(`${API}/staff/projects/:code/layouts`, () => HttpResponse.json([]))
+
+export const server = setupServer(voiceOff, ...supportQuiet, projectsQuiet, noLayouts)

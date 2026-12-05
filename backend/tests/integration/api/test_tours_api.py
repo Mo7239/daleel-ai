@@ -69,6 +69,8 @@ async def test_pins_a_link_and_a_units_own_place(api: Api, tidy: None) -> None:
     row = next(p for p in (await api.http.get(f"{STAFF}/projects", headers=admin)).json()["rows"]
                if p["code"] == "DALEEL")
     assert row["pin"] == {"lat": 30.0074, "lng": 31.4913}
+    choices = (await api.http.get(f"{STAFF}/units/choices", headers=nour, params={"project": "DALEEL"})).json()
+    assert choices["project_pin"] == {"lat": 30.0074, "lng": 31.4913}           # a new unit starts there
 
     link = "https://www.google.com/maps/place/X/@30.0101,31.4999,17z/data=!3d30.0102!4d31.5003"
     found = await api.http.post(f"{STAFF}/places/resolve", headers=nour, json={"link": link})

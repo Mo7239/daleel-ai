@@ -3,6 +3,7 @@
 
 import type { MyViewing } from './bookings'
 import type { ApiClient } from './client'
+import type { PlaceOut } from './places'
 
 export type UnitStatus = 'available' | 'reserved' | 'sold'
 /** Which page a unit belongs to (batch R1): "الوحدات" (sale) or "إيجار" (rent, its price a monthly rent). */
@@ -124,7 +125,12 @@ export type UnitProfile = {
   plans: PaymentPlan[] // empty unless available with a price
   similar_url: string // "/units?type=apartment_3br&phase=P1"
   my_viewing: MyViewing | null // this customer's upcoming viewing of this unit
+  place?: PlaceOut | null // its pin (its own or its project's); null: not pinned yet (batch T1)
+  tour?: TourBrief | null // its 3D tour, when it has one (batch T1)
 }
+
+/** On a unit's page: it has a 3D tour (GET /units/{code}/tour loads it when opened). */
+export type TourBrief = { layout: string; name_ar: string; rooms: number }
 
 /** Input of list(): the API's query parameters, already built (features/units/query.ts builds them). */
 export type UnitListParams = URLSearchParams

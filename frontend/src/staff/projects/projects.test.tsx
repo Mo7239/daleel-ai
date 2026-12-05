@@ -1,8 +1,9 @@
 // "المشاريع" (admins): the list by market, a new project (one market; sale asks for construction + delivery), deleting
-// only after typing the name, and the project picker on the documents, units, new-unit and viewings pages.
+// only after typing the name, its pin on the map (a pasted Google Maps link, batch T1), and the project picker on
+// the documents, units, new-unit and viewings pages.
 import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { ProjectOption, ProjectRow, UnitChoices } from '@/lib/api'
 import { ADMIN, NOUR, renderStaff } from '@/test/renderStaff'
@@ -49,6 +50,12 @@ describe('المشاريع', () => {
           rows = [...rows, RIHANA]
           return HttpResponse.json(RIHANA, { status: 201 })
         }),
+        http.post(`${API}/staff/places/resolve`, async ({ request }) => {
+          const { link } = (await request.json()) as { link: string }
+          return link.includes('goo.gl')
+            ? HttpResponse.json({ lat: 31.0409, lng: 31.3785 })
+            : HttpResponse.json({ error: { code: 'validation_failed', message_ar: 'مش لاقي مكان في اللينك ده.' } }, { status: 422 })
+        }),
         http.post(`${API}/staff/projects/RH/delete`, async ({ request }) => {
           removed = await request.json()
           rows = rows.filter((r) => r.code !== 'RH')
@@ -69,10 +76,20 @@ describe('المشاريع', () => {
     await user.type(within(dialog).getByLabelText('المدينة'), 'المنصورة')
     await user.type(within(dialog).getByLabelText('المنطقة'), 'حي الجامعة')
     await user.type(within(dialog).getByLabelText(/كود الإعلانات/), 'rh')
+    expect(add).toBeDisabled() // its pin is still missing
+    expect(dialog).toHaveTextContent('ناقص: مكانه على الخريطة')
+    const link = within(dialog).getByLabelText('لينك جوجل ماب')
+    await user.type(link, 'https://example.com/x')
+    await user.click(within(dialog).getByRole('button', { name: 'حط الدبوس' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('مش لاقي مكان في اللينك ده.')
+    await user.clear(link)
+    await user.type(link, 'https://maps.app.goo.gl/abc')
+    await user.click(within(dialog).getByRole('button', { name: 'حط الدبوس' }))
+    expect(await within(dialog).findByText('31.04090, 31.37850')).toBeInTheDocument()
     expect(add).toBeEnabled()
     await user.click(add)
     expect(await screen.findByRole('status')).toHaveTextContent('اتضاف ريحانة.')
-    expect(created).toMatchObject({ market: 'rent', name: 'ريحانة', governorate: 'dakahlia', prefix: 'RH', construction: null })
+    expect(created).toMatchObject({ market: 'rent', name: 'ريحانة', governorate: 'dakahlia', prefix: 'RH', construction: null, place: { lat: '31.040900', lng: '31.378500' } })
 
     await user.click(screen.getByRole('button', { name: /إيجار/ }))
     expect(screen.queryByText('A-019')).not.toBeInTheDocument()
@@ -84,6 +101,61 @@ describe('المشاريع', () => {
     await user.click(go)
     expect(await screen.findByRole('status')).toHaveTextContent('اتمسح ريحانة.')
     expect(removed).toEqual({ confirm: 'ريحانة' })
+  })
+
+  it('a project without a pin says so on its row, and the pin is set from there', async () => {
+    let put: unknown = null
+    let rows = [row({ pin: null })]
+    const { user } = renderStaff('/projects', {
+      as: ADMIN,
+      handlers: [
+        http.get(`${API}/staff/projects`, () => HttpResponse.json(board(rows))),
+        http.post(`${API}/staff/places/resolve`, () => HttpResponse.json({ lat: 30.0074, lng: 31.4913 })),
+        http.put(`${API}/staff/projects/DALEEL/place`, async ({ request }) => {
+          put = await request.json()
+          rows = [row({ pin: { lat: 30.0074, lng: 31.4913 } })]
+          return HttpResponse.json({ lat: 30.0074, lng: 31.4913 })
+        }),
+      ],
+    })
+    await user.click(await screen.findByRole('button', { name: 'لسه مالوش مكان على الخريطة — حطه' }))
+    const dialog = screen.getByRole('dialog', { name: 'مكان دليل' })
+    const save = within(dialog).getByRole('button', { name: 'احفظ المكان' })
+    expect(save).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('لينك جوجل ماب'), 'https://maps.app.goo.gl/x{Enter}')
+    await vi.waitFor(() => expect(save).toBeEnabled())
+    await user.click(save)
+    expect(await screen.findByRole('status')).toHaveTextContent('اتحفظ مكان دليل.')
+    expect(put).toEqual({ lat: '30.007400', lng: '31.491300' })
+    expect(await screen.findByRole('button', { name: 'عدّل مكانه على الخريطة' })).toBeInTheDocument()
+  })
+
+  it('"عدّل" opens the project filled in and saves all but its market and prefix', async () => {
+    let sent: unknown = null
+    let rows = [row({ pin: { lat: 30.0074, lng: 31.4913 }, construction: 'under_construction', delivery: '2028-06-30', total_area_feddan: 40 })]
+    const { user } = renderStaff('/projects', {
+      as: ADMIN,
+      handlers: [
+        http.get(`${API}/staff/projects`, () => HttpResponse.json(board(rows))),
+        http.patch(`${API}/staff/projects/DALEEL`, async ({ request }) => {
+          sent = await request.json()
+          rows = [{ ...rows[0]!, developer: 'زاوولف للتطوير' }]
+          return HttpResponse.json(rows[0])
+        }),
+      ],
+    })
+    await user.click(await screen.findByRole('button', { name: 'عدّل دليل' }))
+    const dialog = screen.getByRole('dialog', { name: 'عدّل دليل' })
+    expect(within(dialog).queryByLabelText(/كود الإعلانات/)).not.toBeInTheDocument()
+    expect(dialog).toHaveTextContent('النوع والكود مبيتغيروش')
+    expect(within(dialog).getByLabelText('اسم المشروع')).toHaveValue('دليل')
+    expect(within(dialog).getByLabelText('حالة المشروع')).toHaveValue('under_construction')
+    const dev = within(dialog).getByLabelText('المطوّر')
+    await user.clear(dev)
+    await user.type(dev, 'زاوولف للتطوير')
+    await user.click(within(dialog).getByRole('button', { name: 'احفظ التعديل' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('اتحفظ تعديل دليل.')
+    expect(sent).toEqual({ name: 'دليل', developer: 'زاوولف للتطوير', governorate: 'cairo', city: 'القاهرة الجديدة', area: 'التجمع الخامس', total_area_feddan: '40', construction: 'under_construction', delivery: '2028-06-30', place: { lat: '30.007400', lng: '31.491300' } })
   })
 
   it('a new unit only offers projects that take listings, and a new building is added in place', async () => {

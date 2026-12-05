@@ -96,7 +96,7 @@ from daleel.services.media import (
     store_photo,
     store_video,
 )
-from daleel.services.places import UnitPlaceIn, UnitPlaceOut, apply_unit_place, unit_place
+from daleel.services.places import PinOut, UnitPlaceIn, UnitPlaceOut, apply_unit_place, unit_place
 from daleel.services.price_desk import PriceDesk, PriceLine, check_price
 from daleel.services.pricing import PricingService
 from daleel.services.projects_desk import ProjectsDesk
@@ -258,6 +258,8 @@ class ChoicesOut(BaseModel):
     max_photos: int
     max_image_mb: int
     max_video_mb: int
+    project_pin: PinOut | None = None  # where a new unit is unless it gets its own pin (batch T1)
+    max_tour_mb: int = 150             # one layout's ZIP (batch T3)
 
 
 class PhotoOut(BaseModel):
@@ -409,7 +411,9 @@ class UnitsDesk:
             utilities=[Choice(value=x.value, label=label) for x, label in UTILITIES_AR.items()],
             papers=[Choice(value=x.value, label=label) for x, label in PAPERS_AR.items()],
             max_photos=self._media.max_photos, max_image_mb=self._media.max_image_mb,
-            max_video_mb=self._media.max_video_mb)
+            max_video_mb=self._media.max_video_mb, max_tour_mb=self._media.max_tour_mb,
+            project_pin=PinOut(lat=float(p.lat), lng=float(p.lng)) if p.lat is not None and p.lng is not None
+            else None)
 
     async def detail(self, code: str) -> UnitDeskOut:
         async with self._db.session() as s:

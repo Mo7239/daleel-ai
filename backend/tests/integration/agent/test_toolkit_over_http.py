@@ -1,6 +1,6 @@
 """The 5 real MCP servers over HTTP, exactly as production wires them, seen through the agent's toolkit.
 
-Proves: exactly the 20 approved tools, no identity in any schema, and every call acts for the customer named in
+Proves: exactly the 22 approved tools, no identity in any schema, and every call acts for the customer named in
 THAT turn's token — the same toolkit serving two customers never mixes them up, and a bad token gets nothing.
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ async def test_exactly_the_20_approved_tools_and_none_takes_an_identity(urls: di
                                                                          seeded_db: Database) -> None:
     turn = await McpToolkit(urls, timeout_s=10).for_turn(token_for(await make_customer(seeded_db, "سلمى", 1)))
     names = [t.name for t in turn.tools]
-    assert len(names) == 20 and set(names) == set().union(*EXPECTED_TOOLS.values())
+    assert len(names) == 22 and set(names) == set().union(*EXPECTED_TOOLS.values())
     for tool in turn.tools:
         assert not (_property_names(tool.args_schema) & FORBIDDEN_ARGUMENTS), tool.name
 

@@ -12,9 +12,11 @@ type SidebarProps = {
   rows: ConversationRow[] | null // null = still loading
   activeId: string | null
   onNavigate?: () => void // phones: close the drawer after a choice
+  failed?: boolean // the list couldn't be loaded (the chat is down): say so — never "no conversations yet"
+  onRetry?: () => void
 }
 
-export function Sidebar({ rows, activeId, onNavigate }: SidebarProps) {
+export function Sidebar({ rows, activeId, onNavigate, failed = false, onRetry }: SidebarProps) {
   const [now] = useState(() => new Date()) // the day groups are relative to when the page opened
   return (
     <nav aria-label="المحادثات" className="flex h-full flex-col">
@@ -27,8 +29,18 @@ export function Sidebar({ rows, activeId, onNavigate }: SidebarProps) {
         محادثة جديدة
       </Link>
       <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {rows === null && <p className="px-5 py-4 text-sm text-faint">بنجيب محادثاتك…</p>}
-        {rows?.length === 0 && <p className="px-5 py-4 text-sm text-faint">لسه مفيش محادثات.</p>}
+        {failed && (
+          <div role="alert" className="px-5 py-4 text-sm text-soft">
+            مقدرناش نجيب محادثاتك دلوقتي، هي محفوظة.
+            {onRetry && (
+              <button type="button" onClick={onRetry} className="ms-1 cursor-pointer text-bronze hover:underline">
+                حاول تاني
+              </button>
+            )}
+          </div>
+        )}
+        {!failed && rows === null && <p className="px-5 py-4 text-sm text-faint">بنجيب محادثاتك…</p>}
+        {!failed && rows?.length === 0 && <p className="px-5 py-4 text-sm text-faint">لسه مفيش محادثات.</p>}
         {rows &&
           grouped(rows, now).map(([group, items]) => (
             <section key={group}>

@@ -31,7 +31,7 @@ from daleel.agent.conversations import ConversationService
 from daleel.agent.graph import recursion_limit
 from daleel.agent.mcp_tools import McpToolkit, ToolCallRecord
 from daleel.agent.memory import Compactor
-from daleel.agent.state import ProjectInfo, TurnContext
+from daleel.agent.state import ProjectInfo, TourSpot, TurnContext
 from daleel.agent.status import STARTED, Status, StatusFeed
 from daleel.agent.window import turn_starts
 from daleel.core.clock import Clock
@@ -107,9 +107,10 @@ class TurnRunner:
         self._background: set[asyncio.Task[Any]] = set()   # compactions and turns whose listener left
 
     async def handle(self, customer_id: uuid.UUID, conversation_id: uuid.UUID | None, text: str, *,
-                     on_status: Callable[[Status], None] | None = None) -> TurnResult:
+                     on_status: Callable[[Status], None] | None = None, spot: TourSpot | None = None) -> TurnResult:
         """`customer_id` comes from the verified login (API layer), never from the message. `on_status` hears the
-        status line of each real step (the chat stream); without it nothing is sent anywhere."""
+        status line of each real step (the chat stream); without it nothing is sent anywhere. `spot`: where the
+        customer is in a unit's 3D tour while writing (batch T1b)."""
         message = self._validated(text)
         started = time.perf_counter()
         feed = StatusFeed(on_status)
@@ -118,7 +119,8 @@ class TurnRunner:
         async with self._lock.hold(session.conversation_id):                         # Conflict if still busy
             feed(STARTED)               # the first event = the turn really started (every refusal comes before it)
             ctx = TurnContext(session=session, tools=await self._toolkit.for_turn(turn.token),
-                              now=self._clock.now_local(), projects=await self._load_projects(), status=feed)
+                              now=self._clock.now_local(), projects=await self._load_projects(), status=feed,
+                              spot=spot)
             config: RunnableConfig = {"configurable": {"thread_id": session.thread_id},
                                       "recursion_limit": recursion_limit(self._settings)}
             reply = await self._run(message, config, ctx)

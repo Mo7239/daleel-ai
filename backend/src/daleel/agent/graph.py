@@ -1,4 +1,4 @@
-"""The agent graph: one ReAct loop over the 20 MCP tools, with code around it.
+"""The agent graph: one ReAct loop over the 22 MCP tools, with code around it.
 
     load_context (code) → agent (LLM) ⇄ tools (code: write gate + limits)
                             ↓ reply(text, awaiting_confirmation, suggestions)
@@ -161,7 +161,7 @@ def build_agent_graph(model: BaseChatModel, settings: AgentSettings,
         last_step = ctx.steps >= settings.max_model_steps                # must answer with what it has
         block = render_context(ctx.profile, now=ctx.now, projects=ctx.projects, summary=state.get("summary", ""),
                                last_cards=state.get("last_cards", []), seen=state.get("seen_units", []),
-                               turn=state.get("turn", 0))
+                               turn=state.get("turn", 0), tour=ctx.spot)
         messages = model_input(block, model_view(state["messages"], settings.keep_turns))
         offered = [t for t in ctx.tools.tools if t.name not in CODE_ONLY_TOOLS]
         bound = model.bind_tools([*offered, REPLY], parallel_tool_calls=True,

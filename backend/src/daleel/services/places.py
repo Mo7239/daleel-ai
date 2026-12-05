@@ -38,12 +38,15 @@ SHORT_HOSTS = frozenset({"maps.app.goo.gl", "goo.gl"})
 GOOGLE = re.compile(r"(^|\.)google\.[a-z.]+$")
 RESOLVE_TIMEOUT_S = 6.0
 MAX_HOPS = 4
-_PAIR = r"(-?\d{1,2}\.\d{3,})\s*,\s*(-?\d{1,3}\.\d{3,})"
+_PAIR = r"(-?\d{1,2}\.\d{3,})[\s+]*,[\s+]*(-?\d{1,3}\.\d{3,})"      # "30.05,31.53" · "30.05,+31.53" (a space)
 _PATTERNS = (re.compile(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)"),        # the place itself (data=…!3d<lat>!4d<lng>)
              re.compile(r"[?&](?:q|query|ll|destination|daddr)=" + _PAIR),
              re.compile(r"@" + _PAIR),                               # the map's centre
              re.compile(r"/place/" + _PAIR),
              re.compile(r"/search/" + _PAIR))
+# a dropped pin's degrees, minutes, seconds: 30°02'37.8"N 31°27'12.3"E (in /place/ or /search/, spaces as "+")
+_DMS = re.compile(r"(\d{1,2})°\s*(\d{1,2})'\s*(\d{1,2}(?:\.\d+)?)\"?\s*([NS])[\s+,]*"
+                  r"(\d{1,3})°\s*(\d{1,2})'\s*(\d{1,2}(?:\.\d+)?)\"?\s*([EW])")
 NOT_EGYPT_AR = "المكان ده برا مصر — راجع الإحداثيات أو اللينك."
 
 
@@ -137,6 +140,12 @@ def parse_maps_link(url: str) -> tuple[Decimal, Decimal] | None:
                     Decimal("0.000001"))
             except ArithmeticError:
                 continue
+    m = _DMS.search(text)
+    if m:
+        def degrees(d: str, mi: str, se: str, side: str) -> Decimal:
+            v = Decimal(d) + Decimal(mi) / 60 + Decimal(se) / 3600
+            return (-v if side in "SW" else v).quantize(Decimal("0.000001"))
+        return degrees(*m.group(1, 2, 3, 4)), degrees(*m.group(5, 6, 7, 8))
     return None
 
 

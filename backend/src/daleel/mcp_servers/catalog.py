@@ -1,5 +1,6 @@
 """Catalog MCP server: search flats to buy, flats to rent and plots of land by the customer's needs, describe one
-unit of any of them, compare a few of ONE kind.
+unit of any of them, compare a few of ONE kind — and the inside of a flat from its plan (batch T1b): its rooms, and
+the way from one room to another, turn by turn.
 
 The LLM fills `UnitSearch` from what the customer said (structured output); the server never interprets text.
 Who the search is for comes from the token: the service reads that customer's project scope, rejected and shown
@@ -30,6 +31,7 @@ from daleel.mcp_servers.auth import Caller, current_caller
 from daleel.mcp_servers.errors import DomainErrorMiddleware
 from daleel.mcp_servers.types import READ_ONLY, UnitCode
 from daleel.services.catalog import MAX_COMPARE, CatalogService
+from daleel.services.flat_inside import InsideDesk, UnitInside, UnitRoute
 from daleel.services.listings import ListingService
 
 _PRICE_RULE = ("Only state price_egp when price_status is 'ok'. For any other status say nothing about that unit's "
@@ -42,6 +44,21 @@ _LAND_RULE = ("A plot of LAND: price_egp is the TOTAL and price_per_m2_egp the p
               "price_status is 'ok'). It has no payment plans in our tools: booking terms (e.g. the booking deposit) "
               "come from search_knowledge with its unit code. available_from = \"متاحة من\".")
 _NAME_RULE = "Name each unit with its code AND its project (\"RR-001 في ريحانة\") whenever you give one of its facts."
+_INSIDE_RULE = ("Answer about the inside of this unit ONLY from these facts. Room areas are approximate: say \"حوالي\" "
+                "with the figure as given. indoor_area_m2 is the rooms' floors, smaller than the unit's sold area "
+                "(get_unit_details): never present it as the unit's area. Which room is bigger, or the rooms in "
+                "order of size, may be read from the figures; a difference or a sum is never stated (no figure of "
+                "your own). The plan has no real compass: never say a room faces north/south/east/west or sees the "
+                "garden or the street from it (the unit's view is in get_unit_details). The furniture and finishes "
+                "of the 3D tour are for illustration (note_ar). To explain how to walk from one room to another, "
+                "call get_route_in_unit.")
+_ROUTE_RULE = ("Tell the walk leg by leg, in order, in short spoken Egyptian Arabic, like a guide walking beside "
+               "them. Each leg: head_ar (which way to go first), walk_m, then the doorway (through_ar) on "
+               "door_side_ar, into into_ar — e.g. \"لف شمال وامشي حوالي 4 متر، هتلاقي الفتحة قدامك وهي توديك "
+               "للطرقة. جوه الطرقة لف يمين وامشي حوالي 3 متر، وباب أوضة النوم الرئيسية هيبقى على إيدك الشمال\". "
+               "Use head_ar and door_side_ar exactly as given and never swap or reinterpret left and right; a leg "
+               "whose head_ar is null: don't say which way to head, only the doorway's side and the room. Metres as "
+               "given, with \"حوالي\". Never use compass directions.")
 
 
 class _Result(BaseModel):
@@ -67,6 +84,22 @@ class SearchLandsResult(_Result):
 
 class ListingDetailsResult(_Result):
     unit: UnitDetails | RentalDetails | LandDetails
+
+
+class UnitLayoutResult(_Result):
+    inside: UnitInside
+
+
+class UnitRouteResult(_Result):
+    route: UnitRoute
+
+
+RoomName = Annotated[str, Field(min_length=2, max_length=40,
+                                description="A room's key from get_unit_layout (e.g. kitchen) or its Arabic name; "
+                                            "in the 3D tour, the room in <tour>")]
+Facing = Annotated[float | None, Field(ge=0, le=1,
+                                       description="ONLY the facing value in <tour>, and only when from_room is the "
+                                                   "room in <tour>; otherwise leave it empty")]
 
 
 def _scope_parts(project_scope: str | None, governorate_scope: str | None, total: int) -> list[str]:
@@ -145,11 +178,20 @@ def _details_rule(unit: UnitDetails | RentalDetails | LandDetails) -> str:
     return _PRICE_RULE
 
 
-def build_catalog_server(catalog: CatalogService, listings: ListingService, *, auth: AuthProvider | None = None,
-                         caller: Callable[[], Caller] = current_caller) -> FastMCP:
+def _route_instruction(r: UnitRoute) -> str:
+    if r.already_there:
+        return f"The customer is already in {r.to_ar}: say so."
+    start = ("It starts at the flat's own door: say so (\"من باب الشقة…\")." if r.from_flat_door else
+             "" if r.facing_known else "Where the customer is looking is unknown, so the first leg has no head_ar.")
+    return f"{_ROUTE_RULE} {start}".strip()
+
+
+def build_catalog_server(catalog: CatalogService, listings: ListingService, inside: InsideDesk, *,
+                         auth: AuthProvider | None = None, caller: Callable[[], Caller] = current_caller) -> FastMCP:
     mcp = FastMCP(
         name="daleel-catalog",
-        instructions="Find, describe and compare AVAILABLE flats to buy, flats to rent and plots of land.",
+        instructions="Find, describe and compare AVAILABLE flats to buy, flats to rent and plots of land; the "
+                     "inside of a flat from its plan.",
         auth=auth,
         middleware=[DomainErrorMiddleware()],
         mask_error_details=True,
@@ -197,5 +239,21 @@ def build_catalog_server(catalog: CatalogService, listings: ListingService, *, a
                 Market.LAND: f"{_LAND_RULE} {_NAME_RULE}"}[found.market]
         units = found.sale or found.rentals or found.lands
         return CompareUnitsResult(units=units, instruction="Compare only on the facts given. " + rule)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_unit_layout(unit_code: UnitCode) -> UnitLayoutResult:
+        """The INSIDE of one flat, from its plan: every room with its area, its windows, the rooms its doors open
+        to, the room the flat's own door opens into, and bathrooms private to a bedroom. For questions about the
+        rooms: their sizes, what is next to what, comparing rooms, which room suits what."""
+        return UnitLayoutResult(inside=await inside.inside(unit_code), instruction=_INSIDE_RULE)
+
+    @mcp.tool(annotations=READ_ONLY)
+    async def get_route_in_unit(unit_code: UnitCode, to_room: RoomName, from_room: RoomName | None = None,
+                                facing: Facing = None) -> UnitRouteResult:
+        """How to walk inside one flat to a room, doorway by doorway, with how far and which way (left, right,
+        ahead) when known. from_room empty = from the flat's own door. In the 3D tour: from_room = the room in
+        <tour> and facing = its facing, so left and right are the customer's own."""
+        found = await inside.route(unit_code, to_room, from_room, facing)
+        return UnitRouteResult(route=found, instruction=_route_instruction(found))
 
     return mcp

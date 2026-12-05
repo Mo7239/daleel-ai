@@ -7,11 +7,13 @@
 //                 broke midway → an Arabic line + "حاول تاني"
 //   new chat      gets its id with the first reply → onCreated(id) (the page moves to /chat/{id}, same component)
 //   a visitor     the same, with the visitor's source (one message): a second one → signUp (the page says "اعمل حساب")
+//   a 3D tour     send(text, { tour }) beside a unit's tour: the room the customer stands in and where they look go
+//                 with the message (batch T1b)
 //   voice         send(text, { voice: true }) from the voice screen: the same turn, the bubble labelled "صوت", the
 //                 reply shown whole (no typing: it was heard), and the reply itself returned to the voice screen
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { isApiError, type ChatMessage, type ChatReply, type ChatSource } from '@/lib/api'
+import { isApiError, type ChatMessage, type ChatReply, type ChatSend, type ChatSource, type TourSpotIn } from '@/lib/api'
 
 import type { UiMessage } from './Messages'
 
@@ -87,7 +89,7 @@ export function useChat(api: ChatSource, initialId: string | null, { onCreated, 
   }, [api, initialId])
 
   const send = useCallback(
-    async (text: string, { voice = false }: { voice?: boolean } = {}): Promise<ChatReply | null> => {
+    async (text: string, { voice = false, tour }: { voice?: boolean; tour?: TourSpotIn } = {}): Promise<ChatReply | null> => {
       if (stream.current) return null
       const key = `local-${crypto.randomUUID()}`
       setMessages((list) => [...list, { key, role: 'customer', text, cards: [], suggestions: [], awaiting: false, voice }])
@@ -98,7 +100,7 @@ export function useChat(api: ChatSource, initialId: string | null, { onCreated, 
       stream.current = ctrl
       let answer: ChatReply | null = null
       try {
-        const body = voice ? { conversation_id: conversation.current, text, voice } : { conversation_id: conversation.current, text }
+        const body: ChatSend = { conversation_id: conversation.current, text, ...(voice ? { voice } : {}), ...(tour ? { tour } : {}) }
         for await (const event of api.send(body, ctrl.signal)) {
           if (event.type === 'status') setStatus(event.status.text)
           else if (event.type === 'error') setTurnError({ message: event.message, text })

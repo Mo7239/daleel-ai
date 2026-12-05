@@ -1,0 +1,7 @@
+/* OpenStreetMap's light tiles turned dark like the site: inverted, hues turned back (water stays blue), softened. */
+.daleel-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9) saturate(0.55);
+}
+.leaflet-container {
+  background: #14120f;
+}

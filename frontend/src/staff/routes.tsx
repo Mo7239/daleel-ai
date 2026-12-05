@@ -10,6 +10,7 @@ import { FirstPasswordPage } from './FirstPasswordPage'
 import { HomePage } from './HomePage'
 import { LoginPage } from './LoginPage'
 import { PasswordPage } from './PasswordPage'
+import { LayoutsPage } from './projects/LayoutsPage'
 import { ProjectsPage } from './projects/ProjectsPage'
 import { RemindersPage } from './reminders/RemindersPage'
 import { RequestsPage } from './requests/RequestsPage'
@@ -49,6 +50,7 @@ export const staffRoutes: RouteObject[] = [
       { path: '/team', element: <TeamPage /> },
       { path: '/performance', element: <PerformancePage /> },
       { path: '/projects', element: <ProjectsPage /> },
+      { path: '/projects/:code/layouts', element: <LayoutsPage /> }, // نماذج الوحدات (batch T3): the whole team
       { path: '/docs', element: <DocsPage /> },
       { path: '/docs/:code', element: <DocPage /> },
       { path: '/password', element: <PasswordPage /> },

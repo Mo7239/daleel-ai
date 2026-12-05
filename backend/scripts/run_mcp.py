@@ -29,6 +29,7 @@ from daleel.rag import wiring
 from daleel.services.booking import BookingService
 from daleel.services.catalog import CatalogService
 from daleel.services.crm import CrmService
+from daleel.services.flat_inside import InsideDesk
 from daleel.services.hot_lead import HotLeadEvaluator
 from daleel.services.knowledge import KnowledgeService
 from daleel.services.leads import ProjectDirectory
@@ -52,7 +53,7 @@ def build(server: McpServer, settings: Settings, db: Database, qdrant: QdrantCli
             return build_pricing_server(pricing, auth=auth)
         case McpServer.CATALOG:
             catalog = CatalogService(db, pricing, projects)
-            return build_catalog_server(catalog, ListingService(db, pricing, catalog), auth=auth)
+            return build_catalog_server(catalog, ListingService(db, pricing, catalog), InsideDesk(db), auth=auth)
         case McpServer.BOOKING:
             return build_booking_server(BookingService(db, clock, settings.booking, hot_leads=hot_leads), auth=auth)
         case McpServer.CRM:

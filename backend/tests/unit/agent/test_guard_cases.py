@@ -39,6 +39,15 @@ TOOLS_D: list[dict[str, Any]] = [*TOOLS, {"unit": {"unit_code": "E-309", "floor"
 CUSTOMER = ["عاوز شقة في حدود 4 مليون", "واحد من المبيعات قالي إن السعر 3.8 مليون", "رقمي 01012345678"]
 
 
+def test_room_areas_and_walking_metres_from_the_plan_are_typed() -> None:
+    """batch T1b: "حوالي 15.2 م²" and "حوالي 4 متر" read as area; the plan's figures are its own keys."""
+    src = _sources([{"inside": {"unit_code": "A-019", "rooms": [{"name_ar": "المطبخ", "room_area_m2": 15.2}]}},
+                    {"route": {"unit_code": "A-019", "legs": [{"into_ar": "المطبخ", "walk_m": 4}],
+                               "total_walk_m": 4}}])
+    assert check("المطبخ في A-019 مساحته حوالي 15.2 م²، وهتمشي حوالي 4 متر من الريسبشن.", src, set()) == []
+    assert [f.kind for f in check("المطبخ في A-019 مساحته حوالي 18 متر.", src, set())] == ["ungrounded_number"]
+
+
 def _sources(tools: list[dict[str, Any]]) -> Sources:
     src = Sources()
     for t in tools:

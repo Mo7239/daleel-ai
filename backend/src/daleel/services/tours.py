@@ -113,7 +113,7 @@ class LayoutRow(BaseModel):
 class WalkToOut(BaseModel):
     to: str
     label_ar: str
-    u: float                                # where the doorway is in the 360° (0..1 across, 0 = west)
+    u: float                                # where the doorway is in the 360° (0..1 across: 0 east, .25 south)
     v: float                                # 0 = straight up, 0.5 = the horizon
 
 

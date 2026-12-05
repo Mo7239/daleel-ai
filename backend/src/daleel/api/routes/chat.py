@@ -50,6 +50,7 @@ from daleel.agent.chat import (
     ReplyEvent,
     StatusEvent,
 )
+from daleel.agent.state import TourSpot
 from daleel.api.cookies import GUEST_COOKIE, require_our_origin
 from daleel.api.deps import CAPTCHA_HEADER, CallerDep, ContainerDep, CustomerDep
 from daleel.core.errors import DaleelError, DependencyUnavailable, NotFound, ValidationFailed
@@ -81,12 +82,22 @@ def get_chat(request: Request) -> ChatService:
 ChatDep = Annotated[ChatService, Depends(get_chat)]
 
 
+class TourSpotIn(BaseModel):
+    """Where the customer is in a unit's 3D tour while writing (batch T1b). Shapes only: the tools check the unit
+    and the room against the real plan."""
+    unit_code: str = Field(pattern=r"^[A-Za-z]{1,3}-\d{3}$")
+    room: str = Field(pattern=r"^[a-z][a-z0-9_]{0,29}$")
+    facing: float = Field(ge=0, le=1)                  # the 360° u they look at
+
+
 class ChatIn(BaseModel):
     """Input: one customer message. No conversation_id = start a new conversation. voice: said in the voice screen
-    (the text came from POST /chat/voice/transcribe) — only a label ("صوت"), it changes nothing in the turn."""
+    (the text came from POST /chat/voice/transcribe) — only a label ("صوت"), it changes nothing in the turn.
+    tour: sent from a unit's 3D tour page — the room they stand in and where they look (batch T1b)."""
     conversation_id: uuid.UUID | None = None
     text: str = Field(max_length=MAX_TEXT)
     voice: bool = False
+    tour: TourSpotIn | None = None
 
 
 class ConversationsOut(BaseModel):
@@ -96,8 +107,9 @@ class ConversationsOut(BaseModel):
 
 @router.post("/messages")
 async def send_message(body: ChatIn, who: CustomerDep, caller: CallerDep, chat: ChatDep) -> StreamingResponse:
+    spot = TourSpot(body.tour.unit_code.upper(), body.tour.room, body.tour.facing) if body.tour else None
     stream = await chat.send(who.subject_id, body.conversation_id, body.text, caller.ip,   # refusals raise here
-                             voice=body.voice)
+                             voice=body.voice, spot=spot)
     return StreamingResponse(_sse(stream), media_type="text/event-stream", headers=_SSE_HEADERS)
 
 

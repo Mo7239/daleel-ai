@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from daleel.agent.state import ProjectInfo, SeenUnit
+from daleel.agent.state import ProjectInfo, SeenUnit, TourSpot
 from daleel.domain.crm import CustomerProfile, PreferenceView, UnitFeedbackView
 from daleel.domain.enums import FeedbackReason, UnitFeedback
 
@@ -82,8 +82,22 @@ def _project(p: ProjectInfo) -> str:
     return f"- {p.code}: {p.name_ar} — {market} — {p.location_ar}{where}"
 
 
+def _tour(spot: TourSpot | None) -> str:
+    """The customer is in a unit's 3D tour now (batch T1b). Sent by the page: shape-checked values only."""
+    if spot is None:
+        return ""
+    return f"""
+
+<tour>
+unit: {spot.unit_code}
+room: {spot.room}
+facing: {spot.facing:.3f}
+</tour>"""
+
+
 def render_context(profile: CustomerProfile, *, now: datetime, projects: Sequence[ProjectInfo], summary: str,
-                   last_cards: Sequence[str], seen: Sequence[SeenUnit] = (), turn: int = 0) -> str:
+                   last_cards: Sequence[str], seen: Sequence[SeenUnit] = (), turn: int = 0,
+                   tour: TourSpot | None = None) -> str:
     prefs = "\n".join(_preference(p) for p in profile.preferences) or "- (nothing saved yet)"
     asking = ", ".join(f.value for f in profile.missing_required) or "(nothing — qualified)"
     units = ", ".join(_unit(u) for u in profile.units[-MAX_UNITS:]) or "(none yet)"
@@ -126,4 +140,4 @@ team_replies (requests the sales team closed, last 30 days):
 {_seen_block(seen, last_cards, known, turn)}
 </units_in_this_chat>
 
-<last_cards>{', '.join(_named(c, known) for c in last_cards) or '(none)'}</last_cards>"""
+<last_cards>{', '.join(_named(c, known) for c in last_cards) or '(none)'}</last_cards>{_tour(tour)}"""

@@ -1,4 +1,4 @@
-"""The agent's hands: the 20 MCP tools as LangChain tools, called with the signed token of the current turn.
+"""The agent's hands: the 22 MCP tools as LangChain tools, called with the signed token of the current turn.
 
 Why our own adapter instead of `langchain-mcp-adapters`: that package pins `mcp<2`, while our FastMCP 4 servers need
 `mcp>=2.3` — installing it silently downgrades the SDK under the servers. We also need more than an adapter:
@@ -33,7 +33,7 @@ log = get_logger(__name__)
 EXPECTED_TOOLS: Mapping[McpServer, frozenset[str]] = {
     McpServer.PRICING: frozenset({"get_unit_price", "get_payment_plans", "get_unit_fees"}),
     McpServer.CATALOG: frozenset({"search_units", "search_rentals", "search_lands", "get_unit_details",
-                                  "compare_units"}),
+                                  "compare_units", "get_unit_layout", "get_route_in_unit"}),
     McpServer.BOOKING: frozenset({"list_viewing_slots", "book_viewing", "reschedule_viewing", "cancel_viewing",
                                   "get_my_viewings"}),
     McpServer.CRM: frozenset({"get_customer_profile", "save_preferences", "record_unit_feedback", "request_handoff",

@@ -27,6 +27,7 @@ from redis.asyncio import Redis
 from sqlalchemy import func, select, update
 
 from daleel.agent.runner import TurnRunner
+from daleel.agent.state import TourSpot
 from daleel.agent.status import Status
 from daleel.auth.ratelimit import FixedWindowLimiter
 from daleel.core.errors import DaleelError, NotFound
@@ -132,15 +133,16 @@ class ChatService:
         self._tasks: set[asyncio.Task[None]] = set()
 
     async def send(self, customer_id: uuid.UUID, conversation_id: uuid.UUID | None, text: str,
-                   ip: str | None, *, voice: bool = False) -> ChatStream:
+                   ip: str | None, *, voice: bool = False, spot: TourSpot | None = None) -> ChatStream:
         """Input: the customer (from the token), their conversation (None = a new one), the text, the caller's IP,
-        whether it was spoken (the voice screen). Output: the turn's stream, already started. Raises the refusals
-        (RateLimited, ValidationFailed, NotFound, Conflict) before anything is streamed."""
+        whether it was spoken (the voice screen), where they are in a unit's 3D tour (batch T1b). Output: the turn's
+        stream, already started. Raises the refusals (RateLimited, ValidationFailed, NotFound, Conflict) before
+        anything is streamed."""
         await self._limits.hit(f"customer:{customer_id}", *PER_CUSTOMER)
         if ip:
             await self._limits.hit(f"ip:{ip}", *PER_IP)
         queue: asyncio.Queue[ChatEvent | None] = asyncio.Queue()
-        task = asyncio.create_task(self._drive(queue, customer_id, conversation_id, text, voice))
+        task = asyncio.create_task(self._drive(queue, customer_id, conversation_id, text, voice, spot))
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         first = await queue.get()
@@ -150,9 +152,9 @@ class ChatService:
         return ChatStream(first, queue)
 
     async def _drive(self, queue: asyncio.Queue[ChatEvent | None], customer_id: uuid.UUID,
-                     conversation_id: uuid.UUID | None, text: str, voice: bool) -> None:
+                     conversation_id: uuid.UUID | None, text: str, voice: bool, spot: TourSpot | None) -> None:
         try:
-            result = await self._runner.handle(customer_id, conversation_id, text,
+            result = await self._runner.handle(customer_id, conversation_id, text, spot=spot,
                                                on_status=lambda s: queue.put_nowait(StatusEvent(s)))
             if voice:
                 await self.mark_voice(result.conversation_id, result.message_id)

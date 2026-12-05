@@ -1,13 +1,14 @@
 // One unit for the team: the status (اتحجزت / اتباعت / رجعت متاحة, with what it cancels shown first), the photos and
 // the video (saved together, never below 3 photos or without the video), the facts (the code and the building are
-// fixed), the upcoming viewings and "اللي اتغيّر" (who changed what, when).
+// fixed), its place on the map (its project's pin or its own, batch T1), its 3D tour (batch T3), the upcoming viewings
+// and "اللي اتغيّر".
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
-import { isApiError, unitsDeskApi, type DeskPhoto, type DeskUnit, type DeskUnitFacts, type DeskUnitStatus, type DeskVideo, type UnitChoices } from '@/lib/api'
+import { isApiError, placesApi, unitsDeskApi, type DeskPhoto, type DeskUnit, type DeskUnitFacts, type DeskUnitStatus, type DeskVideo, type UnitChoices } from '@/lib/api'
 import { cx } from '@/lib/cx'
 
 import { Box } from '../requests/bits'
@@ -15,6 +16,8 @@ import { useStaffSession } from '../useStaffSession'
 import { blockWord, cleanFacts, missingFacts, MIN_PHOTOS, STATUS_TONE, withMonth } from './facts'
 import { FactsFields } from './FactsFields'
 import { MediaEditor } from './MediaEditor'
+import { PlaceSection } from './PlaceSection'
+import { TourSection } from './TourSection'
 import { StatusDialog } from './StatusDialog'
 
 /** The status buttons: a flat for rent that is taken "اتأجرت" (the same status as "اتباعت" underneath). */
@@ -37,6 +40,7 @@ export function UnitPage() {
   const state = location.state as { back?: string; created?: 'live' | 'waiting' } | null
   const { auth } = useStaffSession()
   const api = useMemo(() => unitsDeskApi(auth.client), [auth.client])
+  const places = useMemo(() => placesApi(auth.client), [auth.client])
   const [unit, setUnit] = useState<DeskUnit | null>(null)
   const [choices, setChoices] = useState<UnitChoices | null>(null)
   const [facts, setFacts] = useState<DeskUnitFacts | null>(null)
@@ -140,6 +144,7 @@ export function UnitPage() {
       )}
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="flex min-w-0 flex-col gap-5">
         <section aria-label="الصور والفيديو" className="rounded-2xl border border-line bg-card p-5">
           {choices && (
             <MediaEditor
@@ -165,6 +170,11 @@ export function UnitPage() {
             </div>
           )}
         </section>
+        <PlaceSection key={unit.code} unit={unit} places={places} onSaved={(msg) => (setError(null), setNotice(msg))} />
+        {unit.market !== 'land' && unit.tour && (
+          <TourSection key={`tour-${unit.code}`} unit={unit} start={unit.tour} choices={choices} client={auth.client} onSaved={(msg) => (setError(null), setNotice(msg))} />
+        )}
+        </div>
 
         <aside className="flex flex-col gap-4">
           <section aria-label="بيانات الوحدة" className="rounded-2xl border border-line bg-card p-5">

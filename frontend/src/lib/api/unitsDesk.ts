@@ -1,7 +1,9 @@
 // The team dashboard's "الوحدات" (/api/v1/staff/units). Shapes mirror backend services/units_desk.py.
 import type { ApiClient } from './client'
+import type { Pin, UnitPlace, UnitPlaceIn } from './places'
 import type { UnitPriceLine } from './prices'
 import type { Market } from './projects'
+import type { TourChoice, UnitTour } from './tours'
 
 export type DeskUnitStatus = 'available' | 'reserved' | 'sold'
 export type UnitStatusFilter = 'all' | DeskUnitStatus
@@ -56,6 +58,8 @@ export type UnitChoices = {
   max_photos: number
   max_image_mb: number
   max_video_mb: number
+  project_pin?: Pin | null // where a new unit is unless it gets its own pin (batch T1)
+  max_tour_mb?: number // one layout's ZIP (batch T3)
 }
 
 /** A flat for rent's terms (batch R1). The deposit is an amount set per flat. `null` only while the form is filled. */
@@ -114,6 +118,8 @@ export type DeskUnit = {
   price_request: string | null // the price request waiting for it ("PR-7K2Q")
   prices: UnitPriceLine[] // every price it had, newest first
   history: { text: string; at_ar: string }[]
+  place?: UnitPlace // its project's pin or its own (batch T1)
+  tour?: UnitTour // its 3D tour: the layout that fits, one chosen by hand, or none (batch T1)
 }
 
 /** Input of setMedia() and part of create(): the photos in the site's order (the first is the cover) and the video. */
@@ -121,7 +127,7 @@ export type DeskMedia = { photo_keys: string[]; video_key: string }
 
 /** Input of create(): everything at once, its first price included — there are no drafts. The unit is hidden until
  *  the price goes live (an admin's at once, after `confirmed`; a staff member's after an admin approves). */
-export type NewUnit = DeskUnitFacts & DeskMedia & { building_id: string; code: string; price_egp: number; price_until: string | null; confirmed?: boolean }
+export type NewUnit = DeskUnitFacts & DeskMedia & { building_id: string; code: string; price_egp: number; price_until: string | null; confirmed?: boolean; place?: UnitPlaceIn | null; tour?: TourChoice | null }
 
 /** Input of setStatus(). Back to available needs `reason`; the customer is optional (written on their page). */
 export type StatusChange = { status: DeskUnitStatus; customer_id?: string | null; reason?: string | null }

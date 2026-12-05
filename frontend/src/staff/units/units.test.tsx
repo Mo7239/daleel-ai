@@ -1,5 +1,6 @@
 // "الوحدات": the list and its filters, a new unit that can't be added until it is complete (photos uploaded one by one,
-// the video), correcting a unit's facts and photo order, and taking it off the market (who it cancels, shown first).
+// the video), correcting a unit's facts and photo order, its own place on the map (batch T1), and taking it off the
+// market (who it cancels, shown first).
 import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
@@ -261,6 +262,34 @@ describe('الوحدات', () => {
       price_egp: 5_400_000,
       land: { land_use: 'residential', build_ratio_pct: 60, floors_above_ground: 4, frontage_m: '20.00', street_width_m: '15.00', facades: 2, utilities: 'full', papers: 'registered' },
     })
+  })
+
+  it("a unit is where its project is, unless it gets its own pin", async () => {
+    let put: unknown = null
+    const project_pin = { lat: 30.0074, lng: 31.4913 }
+    const { user } = renderStaff('/units/A-019', {
+      as: SALES,
+      handlers: [
+        choicesHandler,
+        http.get(`${API}/staff/units/A-019`, () => HttpResponse.json({ ...UNIT, place: { same_as_project: true, pin: project_pin, project_pin } })),
+        http.post(`${API}/staff/places/resolve`, () => HttpResponse.json({ lat: 30.02, lng: 31.47 })),
+        http.put(`${API}/staff/units/A-019/place`, async ({ request }) => {
+          put = await request.json()
+          return HttpResponse.json({ same_as_project: false, pin: { lat: 30.02, lng: 31.47 }, project_pin })
+        }),
+      ],
+    })
+    const section = await screen.findByRole('region', { name: 'مكان الوحدة' })
+    const same = within(section).getByRole('checkbox', { name: 'نفس مكان المشروع' })
+    expect(same).toBeChecked()
+    expect(within(section).queryByRole('button', { name: 'احفظ المكان' })).not.toBeInTheDocument()
+    await user.click(same)
+    await user.type(within(section).getByLabelText('لينك جوجل ماب'), 'https://maps.app.goo.gl/flat')
+    await user.click(within(section).getByRole('button', { name: 'حط الدبوس' }))
+    expect(await within(section).findByText('30.02000, 31.47000')).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'احفظ المكان' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('اتحفظ مكان الوحدة.')
+    expect(put).toEqual({ same_as_project: false, pin: { lat: '30.020000', lng: '31.470000' } })
   })
 
   it('a flat for rent that is taken says "اتأجرت"', async () => {

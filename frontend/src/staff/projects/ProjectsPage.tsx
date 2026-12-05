@@ -1,18 +1,20 @@
 // "المشاريع" (admins only, batch P1): every project — its market (تمليك / إيجار / أراضي, fixed once it exists), its
 // place, whether it takes listings yet (one of its Arabic PDFs live in Daleel's search) and what it holds.
-// "مشروع جديد" adds one; "امسح" asks for the name and is refused while anything hangs on the project.
+// "مشروع جديد" adds one; "عدّل" changes all but its market and prefix; "امسح" asks for the name and is refused while anything hangs on the project. Each project's
+// pin on the map can be set or moved from its row ("المكان", batch T1).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 
+import { PlacePicker } from '@/components/map/PlacePicker'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
-import { isApiError, MARKET_AR, projectsApi, type Market, type ProjectRow, type ProjectsBoard } from '@/lib/api'
+import { isApiError, MARKET_AR, placesApi, projectsApi, type Market, type Pin, type PlacesApi, type ProjectRow, type ProjectsBoard } from '@/lib/api'
 import { cx } from '@/lib/cx'
 
 import { Modal } from '../Modal'
 import { useStaffSession } from '../useStaffSession'
-import { NewProjectDialog } from './NewProjectDialog'
+import { ProjectDialog } from './ProjectDialog'
 
 const TABS: ('all' | Market)[] = ['all', 'sale', 'rent', 'land']
 const MARKET_TONE: Record<Market, string> = {
@@ -30,11 +32,14 @@ const STATE_TONE: Record<ProjectRow['state'], string> = {
 export function ProjectsPage() {
   const { me, auth } = useStaffSession()
   const api = useMemo(() => projectsApi(auth.client), [auth.client])
+  const places = useMemo(() => placesApi(auth.client), [auth.client])
+  const [pinning, setPinning] = useState<ProjectRow | null>(null)
   const [board, setBoard] = useState<ProjectsBoard | null>(null)
   const [tab, setTab] = useState<'all' | Market>('all')
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [deleting, setDeleting] = useState<ProjectRow | null>(null)
+  const [editing, setEditing] = useState<ProjectRow | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const load = useCallback(
@@ -106,6 +111,9 @@ export function ProjectsPage() {
                   <td className="px-5 text-soft">
                     {r.governorate_ar} · {r.city}
                     <span className="block text-[12px] text-faint">{r.area}</span>
+                    <button type="button" onClick={() => (setNotice(null), setPinning(r))} className={cx('mt-1 cursor-pointer text-[12px] hover:underline', r.pin ? 'text-bronze' : 'text-warn-text')}>
+                      {r.pin ? 'عدّل مكانه على الخريطة' : 'لسه مالوش مكان على الخريطة — حطه'}
+                    </button>
                   </td>
                   <td className="px-5">
                     <span className={cx('rounded-full px-2.5 py-0.5 text-[12.5px]', STATE_TONE[r.state])}>{r.state_ar}</span>
@@ -122,13 +130,26 @@ export function ProjectsPage() {
                         ارفع أول مستند
                       </Link>
                     )}
+                    {r.market !== 'land' && (
+                      <>
+                        <br />
+                        <Link to={`/projects/${encodeURIComponent(r.code)}/layouts`} className="hover:text-bronze">
+                          نماذج الوحدات (3D)
+                        </Link>
+                      </>
+                    )}
                   </td>
                   <td className="px-5 text-end">
+                    <div className="flex justify-end gap-2">
+                    <button type="button" onClick={() => (setNotice(null), setEditing(r))} aria-label={`عدّل ${r.name}`} className="h-9 cursor-pointer rounded-lg border border-line-strong px-3 text-[13px] text-soft hover:border-bronze/50 hover:text-bronze">
+                      عدّل
+                    </button>
                     {!r.main && (
                       <button type="button" onClick={() => (setNotice(null), setDeleting(r))} title={r.delete_blocked_ar ?? undefined} className="h-9 cursor-pointer rounded-lg border border-line-strong px-3 text-[13px] text-soft hover:border-late/40 hover:text-late-text">
                         امسح
                       </button>
                     )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -137,12 +158,38 @@ export function ProjectsPage() {
         </div>
       )}
       {adding && (
-        <NewProjectDialog
+        <ProjectDialog
           api={api}
+          places={places}
           onClose={() => setAdding(false)}
           onDone={(row) => {
             setAdding(false)
             setNotice(`اتضاف ${row.name}. الخطوة الجاية: ارفع أول مستند عربي ليه من "المستندات".`)
+            void load()
+          }}
+        />
+      )}
+      {editing && (
+        <ProjectDialog
+          api={api}
+          places={places}
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onDone={(row) => {
+            setEditing(null)
+            setNotice(`اتحفظ تعديل ${row.name}.`)
+            void load()
+          }}
+        />
+      )}
+      {pinning && (
+        <PlaceDialog
+          row={pinning}
+          places={places}
+          onClose={() => setPinning(null)}
+          onDone={() => {
+            setPinning(null)
+            setNotice(`اتحفظ مكان ${pinning.name}. وحداته هتظهر في المكان ده.`)
             void load()
           }}
         />
@@ -160,6 +207,39 @@ export function ProjectsPage() {
         />
       )}
     </div>
+  )
+}
+
+function PlaceDialog({ row, places, onClose, onDone }: { row: ProjectRow; places: PlacesApi; onClose: () => void; onDone: () => void }) {
+  const [pin, setPin] = useState<Pin | null>(row.pin ?? null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const changed = pin !== null && (pin.lat !== row.pin?.lat || pin.lng !== row.pin?.lng)
+  const save = async () => {
+    if (!pin) return
+    setBusy(true)
+    setError(null)
+    try {
+      await places.setProject(row.code, pin)
+      onDone()
+    } catch (e) {
+      setError(isApiError(e) ? e.message : 'مقدرناش نحفظ المكان.')
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal title={`مكان ${row.name}`} busy={busy} wide onClose={onClose}>
+      <PlacePicker pin={pin} onChange={setPin} resolve={places.resolve} label={`خريطة: مكان ${row.name}`} className="mt-4" />
+      {error && <Alert className="mt-3">{error}</Alert>}
+      <div className="mt-4 flex gap-3">
+        <Button fit loading={busy} disabled={!changed} onClick={() => void save()}>
+          احفظ المكان
+        </Button>
+        <Button fit variant="secondary" disabled={busy} onClick={onClose}>
+          إلغاء
+        </Button>
+      </div>
+    </Modal>
   )
 }
 

@@ -54,11 +54,20 @@ class ProjectInfo:
     governorate_ar: str = ""                    # "الدقهلية"
 
 
+@dataclass(frozen=True, slots=True)
+class TourSpot:
+    """Where the customer is in a unit's 3D tour while writing (batch T1b): sent by the page with the message, only
+    its shape checked here — the tools check the unit and the room against the real plan."""
+    unit_code: str                              # "A-514"
+    room: str                                   # the room key they stand in: "kitchen"
+    facing: float                               # where they look: the 360° u (0..1; 0 east, 0.25 south)
+
+
 @dataclass(slots=True)
 class TurnContext:
     """Everything ONE turn needs that must never be checkpointed: identity-bound tools, fresh facts, the clock."""
     session: ChatSession                        # which conversation / customer (from the verified login)
-    tools: TurnTools                            # the 20 tools bound to THIS turn's token, + the call trace
+    tools: TurnTools                            # the 22 tools bound to THIS turn's token, + the call trace
     now: datetime                               # Cairo time, fixed for the whole turn
     projects: tuple[ProjectInfo, ...]
     profile: CustomerProfile | None = None      # filled by load_context (first name only — no phone / email)
@@ -70,3 +79,4 @@ class TurnContext:
     suggestions: list[str] = field(default_factory=list)   # 0-3 quick replies under the reply (checked by the guard)
     notes: list[str] = field(default_factory=list)   # incidents for the trace (limits hit, fallbacks...)
     status: StatusFeed = field(default_factory=StatusFeed)   # "بدوّرلك…" lines for the chat screen (no-op if unused)
+    spot: TourSpot | None = None                # the customer is in a unit's 3D tour (batch T1b)

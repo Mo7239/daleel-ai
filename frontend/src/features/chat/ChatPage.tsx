@@ -107,11 +107,12 @@ function SignedInChat() {
     setView({ seen: location.key, key: moved ? view.key : (id ?? `new-${location.key}`) })
   }
 
+  const [listFailed, setListFailed] = useState(false) // the list didn't load: say so, never show it as empty
   const refresh = useCallback(() => {
     api
       .conversations()
-      .then(setRows)
-      .catch(() => setRows((r) => r ?? []))
+      .then((r) => (setRows(r), setListFailed(false)))
+      .catch(() => setListFailed(true)) // a list already shown stays; none yet: the sidebar says it failed
   }, [api])
   useEffect(refresh, [refresh])
 
@@ -142,14 +143,14 @@ function SignedInChat() {
   return (
     <div className={cx('flex', FULL_HEIGHT)}>
       <aside className="hidden w-[290px] shrink-0 border-e border-line bg-ink lg:block">
-        <Sidebar rows={rows} activeId={id} />
+        <Sidebar rows={rows} activeId={id} failed={listFailed && rows === null} onRetry={refresh} />
       </aside>
 
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal aria-label="المحادثات">
           <button type="button" aria-label="اقفل" className="absolute inset-0 bg-black/60" onClick={() => setDrawer(false)} />
           <div className="absolute inset-y-0 start-0 w-[86%] max-w-[320px] border-e border-line bg-ink">
-            <Sidebar rows={rows} activeId={id} onNavigate={() => setDrawer(false)} />
+            <Sidebar rows={rows} activeId={id} onNavigate={() => setDrawer(false)} failed={listFailed && rows === null} onRetry={refresh} />
           </div>
         </div>
       )}

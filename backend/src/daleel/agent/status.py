@@ -20,6 +20,8 @@ _PHRASES: dict[str, str] = {
     "search_lands": "بدوّرلك على أراضي تناسبك…",
     "get_unit_details": "بجيبلك تفاصيل الوحدة…",
     "compare_units": "بقارن بينهم…",
+    "get_unit_layout": "بشوف مسقط الشقة…",
+    "get_route_in_unit": "بشوفلك الطريق جوه الشقة…",
     "get_unit_price": "بجيبلك السعر الرسمي…",
     "get_payment_plans": "بشوف خطط السداد المتاحة…",
     "get_unit_fees": "بجيبلك الرسوم الإضافية…",

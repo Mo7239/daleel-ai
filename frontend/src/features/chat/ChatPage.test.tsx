@@ -77,8 +77,22 @@ describe('<ChatPage />', () => {
     })
     expect(await screen.findByText('عندكم دوبلكس؟')).toBeInTheDocument()
     expect(screen.getByText('أيوه عندنا.')).toBeInTheDocument()
-    const list = screen.getAllByRole('navigation', { name: 'المحادثات' })[0]!
+    const list = (await screen.findAllByRole('navigation', { name: 'المحادثات' }))[0]!
     expect(await within(list).findByRole('link', { name: /شقة 3 أوض/ })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('the list of conversations failing (the chat is down) says so, never "no conversations yet"', async () => {
+    let down = true
+    const { user } = renderApp('/chat', {
+      as: SARA,
+      handlers: [http.get(`${API}/chat/conversations`, () => (down ? apiError(503, 'chat_unavailable', 'الشات مش متاح دلوقتي.') : HttpResponse.json({ conversations: [ROW] })))],
+    })
+    const list = (await screen.findAllByRole('navigation', { name: 'المحادثات' }))[0]!
+    expect(await within(list).findByRole('alert')).toHaveTextContent('مقدرناش نجيب محادثاتك دلوقتي، هي محفوظة.')
+    expect(within(list).queryByText('لسه مفيش محادثات.')).not.toBeInTheDocument()
+    down = false
+    await user.click(within(list).getByRole('button', { name: 'حاول تاني' }))
+    expect(await within(list).findByText(ROW.title)).toBeInTheDocument()
   })
 
   it('a conversation that is not theirs or not there', async () => {

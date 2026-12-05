@@ -40,8 +40,13 @@ export type ChatMessage = {
 
 export type ChatHistory = { conversation_id: string; messages: ChatMessage[]; has_more: boolean }
 
-/** Input of send(): no conversation_id = a new conversation. voice: said in the voice screen (only a label). */
-export type ChatSend = { conversation_id: string | null; text: string; voice?: boolean }
+/** Where the customer is in a unit's 3D tour while writing (batch T1b): the room they stand in and where they look
+ *  (the 360° u, 0..1). Daleel answers "الأوضة دي" and "أروح للمطبخ منين" from there. */
+export type TourSpotIn = { unit_code: string; room: string; facing: number }
+
+/** Input of send(): no conversation_id = a new conversation. voice: said in the voice screen (only a label).
+ *  tour: sent from a unit's 3D tour. */
+export type ChatSend = { conversation_id: string | null; text: string; voice?: boolean; tour?: TourSpotIn }
 
 /** What the voice screen may offer now (GET /chat/voice). */
 export type VoiceStatus = { listen: boolean; speak: boolean; max_seconds: number }

@@ -73,7 +73,7 @@ def _key_kind(key: str) -> str | None:
         return "years"
     if k.startswith("floor"):
         return "floor"
-    if k.endswith("_m2"):
+    if k.endswith(("_m2", "_m")):          # "حوالي 4 متر": the reply's "متر" reads as area, a length too
         return "area"
     if k == "installments_count":
         return "installments"

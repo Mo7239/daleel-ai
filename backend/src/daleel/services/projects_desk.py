@@ -8,6 +8,8 @@
                 or the preparation failed.
     structure   every project gets one phase when it is made (rent and land: ready now; sale: its status and expected
                 delivery); its buildings — a land project's blocks — are added while adding listings.
+    editing     the admin may change everything but the market and the prefix (listing codes already use it): the
+                name, developer, place, size, its pin and — sale — the first phase's status and expected delivery.
     deleting    the admin types the project's name. Refused while anything hangs on it (listings, documents, price
                 lists, customers' records, viewings) — that is history to keep. The main project is never deleted.
     picking     every dashboard page that works on one project (documents, a new listing, viewings) offers the same
@@ -106,6 +108,24 @@ class ProjectIn(BaseModel):
         return self
 
 
+class ProjectEditIn(BaseModel):
+    """Input: a project changed. The market and the listings' prefix stay; `construction` + `delivery`: sale only."""
+    name: str = Field(min_length=2, max_length=80)
+    developer: str = Field(min_length=2, max_length=120)
+    governorate: Governorate
+    city: str = Field(min_length=2, max_length=60)
+    area: str = Field(min_length=2, max_length=80)
+    total_area_feddan: Decimal | None = Field(None, gt=0, le=100_000)
+    construction: ConstructionStatus | None = None
+    delivery: date | None = None
+    place: PlaceIn | None = None                 # None: the pin stays as it is
+
+    @field_validator("name", "developer", "city", "area")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
 class DeleteIn(BaseModel):
     confirm: str = Field(max_length=120)           # the project's name, typed by the admin
 
@@ -143,6 +163,9 @@ class ProjectRow(BaseModel):
     can_delete: bool
     delete_blocked_ar: str | None                 # why not, in one line
     pin: PinOut | None = None                     # where it is on the map; None: not pinned yet (batch T1)
+    total_area_feddan: float | None = None
+    construction: ConstructionStatus | None = None   # sale: its first phase (the edit form starts from these)
+    delivery: date | None = None
 
 
 class ProjectsOut(BaseModel):
@@ -190,8 +213,9 @@ class ProjectsDesk:
             documents = dict((await s.execute(select(Document.project_id, func.count()).group_by(
                 Document.project_id))).all())
             blocks = {p.id: await self._blocker(s, p) for p in projects}
-        rows = [self._row(p, states[p.id], listings.get(p.id, 0), documents.get(p.id, 0), blocks[p.id])
-                for p in projects]
+            firsts = await self._first_phases(s)
+        rows = [self._row(p, states[p.id], listings.get(p.id, 0), documents.get(p.id, 0), blocks[p.id],
+                          firsts.get(p.id)) for p in projects]
         counts = {"all": len(rows), **{m.value: sum(r.market is m for r in rows) for m in Market}}
         return ProjectsOut(rows=rows, counts=counts)
 
@@ -263,6 +287,43 @@ class ProjectsDesk:
             await s.commit()
             code = p.code
         log.info("project_created", code=code, market=body.market.value)
+        return next(r for r in (await self.board()).rows if r.code == code)
+
+    async def edit(self, me_id: uuid.UUID, code: str, body: ProjectEditIn) -> ProjectRow:
+        """Everything but the market and the prefix. A sale project's first phase takes the status and delivery."""
+        if body.place is not None:
+            check_pin(body.place)
+        today = self._clock.today_local()
+        async with self._db.session() as s:
+            p = await self._get(s, code, lock=True)
+            if await s.scalar(select(Project.id).where(Project.name_ar == body.name, Project.id != p.id)):
+                raise Conflict(f"فيه مشروع تاني اسمه {body.name}.")
+            phase = await s.scalar(select(Phase).where(Phase.project_id == p.id).order_by(Phase.code).limit(1))
+            if p.market is Market.SALE:
+                if body.construction is None or body.delivery is None:
+                    raise ValidationFailed("مشروع التمليك محتاج حالته وميعاد الاستلام المتوقع.")
+                if body.delivery < today and body.construction is not ConstructionStatus.READY:
+                    raise ValidationFailed("ميعاد الاستلام عدّى، فالمشروع يبقى جاهز للاستلام.")
+            before: dict[str, object] = {
+                "name": p.name_ar, "developer": p.developer_ar, "governorate": p.governorate.value,
+                "city": p.city_ar, "area": p.district_ar,
+                "total_area_feddan": str(p.total_area_feddan) if p.total_area_feddan is not None else None}
+            p.name_ar, p.developer_ar, p.governorate = body.name, body.developer, body.governorate
+            p.city_ar, p.district_ar, p.total_area_feddan = body.city, body.area, body.total_area_feddan
+            if body.place is not None:
+                p.lat, p.lng = body.place.lat, body.place.lng
+            if p.market is Market.SALE and phase is not None:
+                assert body.construction is not None and body.delivery is not None
+                before |= {"construction": phase.construction_status.value,
+                           "delivery": phase.delivery_date.isoformat()}
+                if phase.construction_status is not body.construction:
+                    phase.construction_pct = {ConstructionStatus.READY: 100, ConstructionStatus.UNDER_CONSTRUCTION: 50,
+                                              ConstructionStatus.OFF_PLAN: 0}[body.construction]
+                phase.construction_status, phase.delivery_date = body.construction, body.delivery
+            s.add(self._audit(me_id, "project.edit", p.id, before, body.model_dump(mode="json")))
+            await s.commit()
+            code = p.code
+        log.info("project_edited", code=code)
         return next(r for r in (await self.board()).rows if r.code == code)
 
     async def delete(self, me_id: uuid.UUID, code: str, confirm: str) -> None:
@@ -342,6 +403,14 @@ class ProjectsDesk:
         return out
 
     @staticmethod
+    async def _first_phases(s: AsyncSession) -> dict[uuid.UUID, Phase]:
+        phases = await s.scalars(select(Phase).order_by(Phase.project_id, Phase.code))
+        out: dict[uuid.UUID, Phase] = {}
+        for ph in phases:
+            out.setdefault(ph.project_id, ph)
+        return out
+
+    @staticmethod
     async def _listings(s: AsyncSession) -> dict[uuid.UUID, int]:
         return dict((await s.execute(
             select(Phase.project_id, func.count(Unit.id)).join(Building, Building.phase_id == Phase.id)
@@ -361,7 +430,9 @@ class ProjectsDesk:
             return "فيه عملاء مسجلين على المشروع ده (طلبات أو معاينات)."
         return None
 
-    def _row(self, p: Project, state: State, listings: int, documents: int, blocked: str | None) -> ProjectRow:
+    def _row(self, p: Project, state: State, listings: int, documents: int, blocked: str | None,
+             phase: Phase | None = None) -> ProjectRow:
+        sale = p.market is Market.SALE and phase is not None
         return ProjectRow(code=p.code, name=p.name_ar, developer=p.developer_ar, market=p.market,
                           market_ar=MARKET_AR[p.market], governorate=p.governorate,
                           governorate_ar=GOVERNORATE_AR[p.governorate], city=p.city_ar, area=p.district_ar,
@@ -370,7 +441,10 @@ class ProjectsDesk:
                           main=p.code == self._projects.main_code, can_delete=blocked is None,
                           delete_blocked_ar=blocked,
                           pin=PinOut(lat=float(p.lat), lng=float(p.lng)) if p.lat is not None and p.lng is not None
-                          else None)
+                          else None,
+                          total_area_feddan=float(p.total_area_feddan) if p.total_area_feddan is not None else None,
+                          construction=phase.construction_status if sale and phase else None,
+                          delivery=phase.delivery_date if sale and phase else None)
 
     def _audit(self, me_id: uuid.UUID, action: str, entity_id: uuid.UUID, before: dict[str, object] | None,
                after: dict[str, object] | None) -> AuditLog:

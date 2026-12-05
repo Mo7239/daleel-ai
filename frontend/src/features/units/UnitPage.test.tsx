@@ -35,6 +35,16 @@ describe('<UnitPage />', () => {
     expect(box).toHaveTextContent('532,292')
   })
 
+  it('shows where the unit is, with a link to Google Maps', async () => {
+    renderApp('/units/A-019', {
+      as: SARA,
+      handlers: answer(profile({ place: { lat: 30.0074, lng: 31.4913, maps_url: 'https://www.google.com/maps/search/?api=1&query=30.007400,31.491300', own: false } })),
+    })
+    const place = await screen.findByRole('region', { name: 'الموقع' })
+    expect(place).toHaveTextContent('مكان دليل · التجمع الخامس، القاهرة الجديدة')
+    expect(within(place).getByRole('link', { name: 'افتح في جوجل ماب' })).toHaveAttribute('href', 'https://www.google.com/maps/search/?api=1&query=30.007400,31.491300')
+  })
+
   it('the gallery: arrows, the small photos, the full screen and Escape', async () => {
     const { user } = renderApp('/units/A-019', { as: SARA })
     const big = await screen.findByAltText('شقة 3 غرف بجنينة، صورة 1 من 6')

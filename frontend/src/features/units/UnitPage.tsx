@@ -4,7 +4,7 @@
 // the shortest contract, the furnishing) in the details, a monthly price, and no building progress. A plot (batch
 // L1): "أراضي", its own facts (use, building ratio, height, frontage, street, facades, utilities, papers), its block.
 // The page itself only writes what the API sends (GET /units/{code}): every price and plan comes from the same
-// PricingService the agent uses. Under the details: "وحدات شبيهة". The time spent here, "مشاركة" and "اسأل دليل" are
+// PricingService the agent uses. A unit with a 3D tour shows "جوه الوحدة" (batch T3). Under the details: "وحدات شبيهة". The time spent here, "مشاركة" and "اسأل دليل" are
 // recorded for the recommender (the API records the visit itself).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useOutletContext, useParams } from 'react-router'
@@ -12,6 +12,7 @@ import { Link, Navigate, useLocation, useOutletContext, useParams } from 'react-
 import type { ShellContext } from '@/app/AppShell'
 import { useSession } from '@/app/useSession'
 import { useTracker } from '@/app/useTracker'
+import { PinMap } from '@/components/map/PinMap'
 import { Alert } from '@/components/ui/Alert'
 import { Icon } from '@/components/ui/Icon'
 import { CardsRow } from '@/components/units/CardsRow'
@@ -198,6 +199,26 @@ function Unit({ profile, onBooked }: { profile: UnitProfile; onBooked: (viewing:
           </Section>
           )}
 
+          {profile.tour && (
+            <Section title="جوه الوحدة" region>
+              <Link
+                to={`/units/${encodeURIComponent(card.code)}/tour`}
+                className="group flex flex-wrap items-center gap-4 rounded-2xl border border-bronze/35 bg-card p-4 transition hover:border-bronze/60 sm:p-5"
+              >
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-bronze/12 text-bronze">
+                  <Icon name="floor" size={26} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold">لف في الشقة كأنك جواها</span>
+                  <span className="mt-0.5 block text-sm text-muted">
+                    {profile.tour.rooms} أوض بصور 360 · المسقط وإنت ماشي · {profile.tour.name_ar}
+                  </span>
+                </span>
+                <span className="inline-flex h-11 items-center rounded-xl bg-bronze px-5 text-sm font-semibold text-on-bronze group-hover:brightness-110">بص على الوحدة من جوه</span>
+              </Link>
+            </Section>
+          )}
+
           {!rent && !land && (
           <Section title="حالة البناء">
             <div className="flex justify-between text-sm">
@@ -217,6 +238,20 @@ function Unit({ profile, onBooked }: { profile: UnitProfile; onBooked: (viewing:
               <div className="h-full bg-linear-to-l from-bronze to-bronze-deep" style={{ width: `${profile.construction_pct}%` }} />
             </div>
           </Section>
+          )}
+
+          {profile.place && (
+            <Section title="الموقع" region>
+              <PinMap pin={profile.place} zoom={15} label={`خريطة: مكان ${title}`} className="h-72" />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-soft">
+                  {profile.place.own ? (land ? 'مكان القطعة' : 'مكان الوحدة') : `مكان ${profile.project_ar}`} · {profile.location_ar}
+                </p>
+                <a href={profile.place.maps_url} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-full border border-bronze/50 px-4 text-sm text-bronze hover:bg-bronze/10">
+                  افتح في جوجل ماب
+                </a>
+              </div>
+            </Section>
           )}
 
           {profile.video_url && (
@@ -273,9 +308,9 @@ function Row({ label, value, tone }: { label: string; value: string; tone?: 'ok'
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, children, region }: { title: string; children: ReactNode; region?: boolean }) {
   return (
-    <section className="mt-8">
+    <section aria-label={region ? title : undefined} className="mt-8">
       <h2 className="mb-3.5 flex items-center gap-2.5 text-[19px] font-semibold before:h-[18px] before:w-1 before:rounded-sm before:bg-bronze">
         {title}
       </h2>

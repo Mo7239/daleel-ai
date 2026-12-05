@@ -1,4 +1,4 @@
-// "وحدة جديدة": one complete form — the project (only projects that take listings), the building and the code, the facts, 3 to 6 photos, the video and its first
+// "وحدة جديدة": one complete form — the project (only projects that take listings), the building and the code, the facts, its place on the map (its project's pin unless it has its own, batch T1), its 3D tour (batch T3), 3 to 6 photos, the video and its first
 // price with its validity. There are no drafts: "ضيف الوحدة" stays off, with the list of what is missing, until
 // everything is there. The unit stays off the site until its price goes live: a staff member's goes to the admins;
 // an admin sees the whole unit once more ("راجع قبل ما تنزّل") and publishes it with "أكّد ونزّل".
@@ -8,7 +8,8 @@ import { Link, useNavigate } from 'react-router'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
-import { isApiError, projectsApi, unitsDeskApi, type DeskPhoto, type DeskUnitFacts, type DeskVideo, type NewUnit, type UnitChoices } from '@/lib/api'
+import { pinIn } from '@/lib/api/places'
+import { isApiError, placesApi, projectsApi, toursApi, unitsDeskApi, type DeskPhoto, type DeskUnitFacts, type DeskVideo, type LayoutRow, type NewUnit, type TourChoice, type UnitChoices } from '@/lib/api'
 
 import { Modal } from '../Modal'
 import { ProjectPicker } from '../projects/ProjectPicker'
@@ -19,6 +20,8 @@ import { useStaffSession } from '../useStaffSession'
 import { blockWord, cleanFacts, dateLabel, EMPTY_FACTS, forMarket, minPrice, missingFacts, MIN_PHOTOS, priceLabel } from './facts'
 import { FactsFields } from './FactsFields'
 import { MediaEditor } from './MediaEditor'
+import { TourFields } from './TourFields'
+import { UnitPlaceFields, type PlaceValue } from './UnitPlaceFields'
 
 const digits = (s: string) => Number(s.replace(/[^\d]/g, ''))
 
@@ -26,6 +29,11 @@ export function NewUnitPage() {
   const { auth, me } = useStaffSession()
   const admin = me?.role === 'admin'
   const api = useMemo(() => unitsDeskApi(auth.client), [auth.client])
+  const places = useMemo(() => placesApi(auth.client), [auth.client])
+  const [place, setPlace] = useState<PlaceValue>({ same: true, pin: null })
+  const tours = useMemo(() => toursApi(auth.client), [auth.client])
+  const [tour, setTour] = useState<TourChoice>({ mode: 'auto' })
+  const [layouts, setLayouts] = useState<{ project: string; rows: LayoutRow[] } | null>(null)
   const navigate = useNavigate()
   const [project, setProject] = useProjectParam()
   const today = cairo().day
@@ -64,7 +72,20 @@ export function NewUnitPage() {
       live = false
     }
   }, [api, project])
+  const formProject = choices?.project ?? null
+  useEffect(() => {
+    // the project's layouts, for the 3D tour (batch T3); none: the form simply offers no choice of layout
+    if (!formProject) return
+    const ctrl = new AbortController()
+    tours
+      .layouts(formProject, ctrl.signal)
+      .then((rows) => setLayouts({ project: formProject, rows }))
+      .catch(() => {})
+    return () => ctrl.abort()
+  }, [tours, formProject])
+  const projectLayouts = layouts && layouts.project === formProject ? layouts.rows : []
   const pickProject = (code: string | null) => {
+    setTour({ mode: 'auto' })
     setBuilding('')
     setCode('')
     setAdding(null)
@@ -97,10 +118,11 @@ export function NewUnitPage() {
     ...(until === '' ? ['ميعاد نهاية السعر'] : []),
     ...(photos.length < MIN_PHOTOS ? [`${MIN_PHOTOS} صور على الأقل`] : []),
     ...(!video ? ['الفيديو'] : []),
+    ...(!place.same && !place.pin ? ['مكان الوحدة على الخريطة'] : []),
   ]
   const body = (): NewUnit | null =>
     video
-      ? { ...cleanFacts(facts), building_id: building, code: code.trim().toUpperCase(), photo_keys: photos.map((p) => p.key), video_key: video.key, price_egp: total, price_until: until || null, confirmed: admin }
+      ? { ...cleanFacts(facts), building_id: building, code: code.trim().toUpperCase(), photo_keys: photos.map((p) => p.key), video_key: video.key, price_egp: total, price_until: until || null, confirmed: admin, place: place.same || !place.pin ? null : { same_as_project: false, pin: pinIn(place.pin) }, tour: market === 'land' || tour.mode === 'auto' ? null : tour }
       : null
   const save = async () => {
     const b = body()
@@ -146,6 +168,25 @@ export function NewUnitPage() {
               onChange={(p, v) => (setPhotos(p), setVideo(v))}
               onBusy={setUploading}
             />
+            <div className="mt-6 border-t border-line pt-5">
+              <h2 className="font-semibold">مكان الوحدة</h2>
+              <div className="mt-3">
+                <UnitPlaceFields value={place} projectPin={choices.project_pin ?? null} onChange={setPlace} resolve={places.resolve} />
+              </div>
+            </div>
+            {market !== 'land' && (
+              <div className="mt-6 border-t border-line pt-5">
+                <TourFields
+                  project={choices.project}
+                  layouts={projectLayouts}
+                  type={facts.unit_type_code}
+                  bathrooms={facts.bathrooms ?? choices.types.find((t) => t.value === facts.unit_type_code)?.bathrooms ?? null}
+                  finishing={facts.finishing}
+                  value={tour}
+                  onChange={setTour}
+                />
+              </div>
+            )}
           </section>
           <aside className="flex flex-col gap-4">
             <section aria-label="بيانات الوحدة" className="rounded-2xl border border-line bg-card p-5">

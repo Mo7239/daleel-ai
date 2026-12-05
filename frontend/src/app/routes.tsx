@@ -17,6 +17,7 @@ import { MyRequestsPage } from '@/features/me/MyRequestsPage'
 import { MyViewingsPage } from '@/features/me/MyViewingsPage'
 import { UnsubscribePage } from '@/features/offers/UnsubscribePage'
 import { SupportPage } from '@/features/support/SupportPage'
+import { TourPage } from '@/features/units/TourPage'
 import { UnitPage } from '@/features/units/UnitPage'
 import { UnitsPage } from '@/features/units/UnitsPage'
 
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
       { path: '/rent', element: <UnitsPage key="rent" market="rent" /> }, // إيجار (batch R1): flats for rent only
       { path: '/lands', element: <UnitsPage key="land" market="land" /> }, // أراضي (batch L1): plots only
       { path: '/units/:code', element: <UnitPage /> },
+      { path: '/units/:code/tour', element: <TourPage /> }, // جوه الوحدة (batch T3): anyone with the link
       { path: '/chat', element: <ChatPage /> },
       { path: '/chat/:id', element: <ChatPage /> },
       { path: '/support', element: <SupportPage /> }, // الدعم الفني (a signed-in customer)

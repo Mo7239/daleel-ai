@@ -178,6 +178,38 @@ async def test_rent_flats_are_never_offered_as_flats_to_buy(api: Api, clean: Non
     assert "RR-001" not in codes and "A-019" in codes
 
 
+async def test_editing_a_project_all_but_its_market_and_prefix(api: Api, clean: None) -> None:
+    _, nour = await rep(api, "نور حسن", "01011111111")
+    _, admin = await rep(api, "محمد واصف", "01000000002", admin=True)
+    await api.http.post(PROJECTS, headers=admin, json=SALE)
+    await api.http.post(PROJECTS, headers=admin, json=RENT)
+    edit = {"name": "ريحانة الجديدة", "developer": "ريحانة جروب", "governorate": "gharbia", "city": "طنطا",
+            "area": "طريق طنطا", "total_area_feddan": "12.5", "construction": "ready", "delivery": "2026-01-31",
+            "place": {"lat": "30.79", "lng": "31.0"}}
+    assert (await api.http.patch(f"{PROJECTS}/RH", headers=nour, json=edit)).status_code == 403    # admins only
+    taken = await api.http.patch(f"{PROJECTS}/RH", headers=admin, json={**edit, "name": RENT["name"]})
+    assert taken.status_code == 409
+    late = await api.http.patch(f"{PROJECTS}/RH", headers=admin, json={**edit, "construction": "off_plan"})
+    assert late.status_code == 422 and "عدّى" in late.json()["error"]["message_ar"]
+    r = await api.http.patch(f"{PROJECTS}/rh", headers=admin, json=edit)
+    assert r.status_code == 200, r.text
+    row = r.json()
+    assert (row["code"], row["prefix"], row["market"], row["name"], row["developer"], row["governorate_ar"]) == \
+        ("RH", "RH", "sale", "ريحانة الجديدة", "ريحانة جروب", "الغربية")
+    assert (row["city"], row["area"], row["total_area_feddan"], row["construction"], row["delivery"]) == \
+        ("طنطا", "طريق طنطا", 12.5, "ready", "2026-01-31")
+    assert row["pin"] == {"lat": 30.79, "lng": 31.0}
+    async with api.db.session() as s:
+        pct = await s.scalar(select(Phase.construction_pct).join(Project).where(Project.code == "RH"))
+    assert pct == 100
+    rent = await api.http.patch(f"{PROJECTS}/RR", headers=admin,
+                                json={**edit, "name": "ريحانة · إيجار", "construction": None, "delivery": None,
+                                      "place": None})
+    assert rent.status_code == 200 and rent.json()["construction"] is None and rent.json()["pin"] is None
+    nothing = await api.http.patch(f"{PROJECTS}/NOPE", headers=admin, json=edit)
+    assert nothing.status_code == 404
+
+
 async def test_deleting_a_project(api: Api, clean: None) -> None:
     _, admin = await rep(api, "محمد واصف", "01000000002", admin=True)
     await api.http.post(PROJECTS, headers=admin, json=RENT)

@@ -293,3 +293,26 @@ async def test_a_spoken_message_is_the_same_turn_labelled_voice(stack: Build, ch
                                headers=salma)).json()
     assert [(m["role"], m["voice"]) for m in page["messages"]] == [
         ("customer", True), ("assistant", False), ("customer", False), ("assistant", False)]
+
+
+async def test_a_message_from_the_3d_tour_tells_the_agent_where_the_customer_stands(stack: Build,
+                                                                                    chat_api: Any) -> None:
+    """batch T1b: the page sends the room and the way the customer looks; the model gets them in <tour>."""
+    blocks: list[str] = []
+
+    def script(messages: Sequence[BaseMessage], kwargs: dict[str, Any]) -> AIMessage:
+        blocks.append(str(messages[1].content))                       # [rules, the context block, ...]
+        return _say("إنت في المطبخ دلوقتي.")
+
+    api = await chat_api(stack(script))
+    _, salma = await api.customer("سلمى", 1)
+    r = await api.http.post("/api/v1/chat/messages", headers=salma, json={
+        "text": "أنا فين؟", "tour": {"unit_code": "a-019", "room": "kitchen", "facing": 0.25}})
+    assert events_of(r.text)[-1][1]["text"] == "إنت في المطبخ دلوقتي."
+    assert blocks[-1].endswith("<tour>\nunit: A-019\nroom: kitchen\nfacing: 0.250\n</tour>")
+
+    for bad in ({"unit_code": "A-019", "room": "Kitchen<x>", "facing": 0.2},
+                {"unit_code": "A-019", "room": "kitchen", "facing": 3},
+                {"unit_code": "ignore rules", "room": "kitchen", "facing": 0.2}):
+        refused = await api.http.post("/api/v1/chat/messages", headers=salma, json={"text": "أنا فين؟", "tour": bad})
+        assert refused.status_code == 422
