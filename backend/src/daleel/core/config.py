@@ -352,6 +352,7 @@ class MediaSettings(BaseModel):
     max_video_mb: int = Field(300, ge=10, le=2000)
     max_video_seconds: int = Field(360, ge=10, le=3600)   # 6 minutes (the rule agreed for units)
     max_photos: int = Field(6, ge=1, le=12)
+    max_tour_mb: int = Field(150, ge=10, le=1000)          # one layout's ZIP: its plan + a 360° per room (batch T1)
 
 
 class VoiceSettings(BaseModel):

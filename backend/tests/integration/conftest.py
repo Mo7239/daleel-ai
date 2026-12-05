@@ -61,8 +61,14 @@ _SEEDED = frozenset({"project", "phase", "building", "unit_type", "unit", "unit_
 
 
 async def _is_seeded(db: Database) -> bool:
+    """The seed is there AND the schema is today's (a batch that adds a table or a column rebuilds it once)."""
     try:
         async with db.session() as s:
+            have = set((await s.execute(text("SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS "
+                                             "WHERE TABLE_SCHEMA = DATABASE()"))).all())
+            want = {(t.name, c.name) for t in Base.metadata.tables.values() for c in t.columns}
+            if not want <= {(str(t), str(c)) for t, c in have}:
+                return False
             return bool(await s.scalar(text("SELECT COUNT(*) FROM unit")) == 200)   # a unit added: seed again
     except Exception:                                    # tables missing (another test dropped the schema)
         return False

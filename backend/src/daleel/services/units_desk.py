@@ -96,9 +96,11 @@ from daleel.services.media import (
     store_photo,
     store_video,
 )
+from daleel.services.places import UnitPlaceIn, UnitPlaceOut, apply_unit_place, unit_place
 from daleel.services.price_desk import PriceDesk, PriceLine, check_price
 from daleel.services.pricing import PricingService
 from daleel.services.projects_desk import ProjectsDesk
+from daleel.services.tours import TourChoiceIn, UnitTourOut, apply_choice, unit_tour
 from daleel.services.viewings_board import ViewingsBoard
 
 log = get_logger(__name__)
@@ -182,6 +184,8 @@ class UnitIn(UnitFacts, MediaIn):
     price_egp: int = Field(ge=1, le=10_000_000_000)    # its range depends on the market (check_price)
     price_until: date | None = None                  # None: open-ended
     confirmed: bool = False
+    place: UnitPlaceIn | None = None                 # None: its project's pin (batch T1)
+    tour: TourChoiceIn | None = None                 # None: the project's layout that fits it (batch T1)
 
 
 class StatusIn(BaseModel):
@@ -302,6 +306,8 @@ class UnitDeskOut(BaseModel):
     price_request: str | None          # the price request waiting for this unit ("PR-7K2Q")
     prices: list[PriceLine]            # every price it had, newest first
     history: list[HistoryLine]
+    place: UnitPlaceOut                # its project's pin or its own (batch T1)
+    tour: UnitTourOut                  # its 3D tour: the layout that fits, one chosen, or none (batch T1)
 
 
 class ImpactOut(BaseModel):
@@ -425,7 +431,8 @@ class UnitsDesk:
                 price_request=await s.scalar(
                     select(PriceRequest.code).join(PriceRequestLine, PriceRequestLine.request_id == PriceRequest.id)
                     .where(PriceRequestLine.unit_id == u.id, PriceRequest.status == PriceRequestStatus.PENDING)),
-                prices=[], history=history)
+                prices=[], history=history, place=unit_place(u, project),
+                tour=await unit_tour(s, u, project.id))
             unit = u
         return out.model_copy(update={"price_ar": (await self._prices([unit]))[unit.code],
                                       "prices": await self._price_desk.unit_prices(unit.id)})
@@ -488,7 +495,9 @@ class UnitsDesk:
                 unit.rental = RentalTerms(**body.rent.model_dump())
             if body.land is not None:
                 unit.land = LandPlot(**body.land.model_dump())
+            apply_unit_place(unit, body.place)
             s.add(unit)
+            await apply_choice(s, unit, project.id, body.tour)
             await s.flush()
             # NULL on purpose (the column's default lists the units seeded or migrated): hidden until it has a price
             await s.execute(update(Unit).where(Unit.id == unit.id).values(listed_at=None))

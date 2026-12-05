@@ -41,6 +41,7 @@ from daleel.services.my_account import MyAccount
 from daleel.services.my_requests import MyRequests
 from daleel.services.my_viewings import MyViewings
 from daleel.services.offer_desk import OfferDesk
+from daleel.services.places import PlaceDesk
 from daleel.services.price_desk import PriceDesk
 from daleel.services.pricing import PricingService
 from daleel.services.projects_desk import ProjectsDesk
@@ -52,6 +53,7 @@ from daleel.services.support import CustomerSupport, SupportDesk
 from daleel.services.team import Team
 from daleel.services.team_performance import TeamPerformance
 from daleel.services.tickets import TicketDesk
+from daleel.services.tours import TourDesk
 from daleel.services.unit_profile import UnitProfiles
 from daleel.services.units import UnitsService
 from daleel.services.units_desk import UnitsDesk
@@ -98,6 +100,8 @@ class Container:
     support: CustomerSupport               # الدعم الفني: the customer's chat with the team
     support_desk: SupportDesk              # the team's "الدعم الفني" inbox
     projects_desk: ProjectsDesk            # the admin's "المشاريع" + the project picker (batch P1)
+    places: PlaceDesk                      # pins on the map: projects and units (batch T1)
+    tours: TourDesk                        # unit layouts ("نماذج") and the 3D tours (batch T1)
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -170,7 +174,7 @@ def build_container(settings: Settings, *, db: Database | None = None, redis: Re
                      CustomerSupport(db, redis, clock, settings.support, namespace=f"{namespace}:support"),
                      SupportDesk(db, redis, clock, settings.support, mail, settings.email.site_url,
                                  namespace=f"{namespace}:support"),
-                     projects_desk)
+                     projects_desk, PlaceDesk(db, clock), TourDesk(db, clock, media))
 
 
 def _senders(settings: Settings, http: httpx.AsyncClient) -> dict[ContactKind, ContactSender]:

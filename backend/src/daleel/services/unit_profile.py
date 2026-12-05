@@ -6,6 +6,7 @@
       + the payment plans (PricingService.payment_options: the very numbers the agent quotes)
       + a "viewed" event for the recommender (one per customer and unit per half hour)
       + the customer's upcoming viewing of this unit, if any (shown instead of the booking button)
+      + where it is on the map, and whether it has a 3D tour (the page loads the tour when it is opened; batch T1)
 
 A flat for rent (batch R1) shows its monthly rent and its terms (on the card), never payment plans.
 A unit that is sold or reserved shows no price and no plans, and points to similar available units instead.
@@ -36,7 +37,9 @@ from daleel.services.booking import BookingService
 from daleel.services.cards import UnitCard, Where
 from daleel.services.catalog import unit_details
 from daleel.services.media import MediaStore, photo_urls
+from daleel.services.places import PlaceOut, place_of
 from daleel.services.pricing import PricingService
+from daleel.services.tours import TourBrief, brief_of
 from daleel.services.viewings import MyViewing
 
 log = get_logger(__name__)
@@ -87,6 +90,8 @@ class UnitProfile(BaseModel):
     plans: list[PlanOut]                         # empty unless the unit is available and its price may be said
     similar_url: str                             # its market's page filtered to the same type and project
     my_viewing: MyViewing | None = None          # this customer's upcoming viewing of this unit
+    place: PlaceOut | None = None                # its pin (its own or its project's); None: not pinned yet
+    tour: TourBrief | None = None                # its 3D tour, when it has one (GET /units/{code}/tour)
 
 
 class UnitProfiles:
@@ -106,6 +111,7 @@ class UnitProfiles:
             if unit is None:
                 raise NotFound("الوحدة دي مش موجودة.", unit_code=unit_code)
             photos, video = await MediaRepository(s).media_of(unit.id)
+            tour = await brief_of(s, unit)
         quote = (await self._pricing.quotes_for([unit]))[unit.code]
         details = unit_details(unit, quote)
         available = unit.status is UnitStatus.AVAILABLE
@@ -126,7 +132,8 @@ class UnitProfiles:
             video_url=self._store.url(video) if video else None,
             plans=plans,
             similar_url=_similar_url(unit.unit_type_code.value, project.code, phase.code, project.market),
-            my_viewing=MyViewing.of(mine, self._bookings.rules.slot_minutes) if mine else None)
+            my_viewing=MyViewing.of(mine, self._bookings.rules.slot_minutes) if mine else None,
+            place=place_of(unit, project), tour=tour)
 
     async def _record_view(self, customer_id: uuid.UUID, unit_id: uuid.UUID) -> None:
         """The recommender's input. Never breaks the page: a failure here is logged and the page still opens."""

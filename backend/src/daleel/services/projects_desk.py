@@ -54,6 +54,7 @@ from daleel.domain.enums import (
 )
 from daleel.domain.places import GOVERNORATE_AR, MARKET_AR
 from daleel.services.leads import ProjectDirectory
+from daleel.services.places import PinOut, PlaceIn, check_pin
 
 log = get_logger(__name__)
 
@@ -83,6 +84,7 @@ class ProjectIn(BaseModel):
     total_area_feddan: Decimal | None = Field(None, gt=0, le=100_000)
     construction: ConstructionStatus | None = None
     delivery: date | None = None
+    place: PlaceIn | None = None                 # its pin on the map (the form asks for it; batch T1)
 
     @field_validator("name", "developer", "city", "area")
     @classmethod
@@ -140,6 +142,7 @@ class ProjectRow(BaseModel):
     main: bool                                    # the deployment's main project (can't be deleted)
     can_delete: bool
     delete_blocked_ar: str | None                 # why not, in one line
+    pin: PinOut | None = None                     # where it is on the map; None: not pinned yet (batch T1)
 
 
 class ProjectsOut(BaseModel):
@@ -229,6 +232,8 @@ class ProjectsDesk:
     # ================================================================ changing
     async def create(self, me_id: uuid.UUID, body: ProjectIn) -> ProjectRow:
         today = self._clock.today_local()
+        if body.place is not None:
+            check_pin(body.place)
         async with self._db.session() as s:
             if await s.scalar(select(Project.id).where(Project.name_ar == body.name)):
                 raise Conflict(f"فيه مشروع اسمه {body.name} قبل كده.")
@@ -241,7 +246,8 @@ class ProjectsDesk:
                 raise ValidationFailed("ميعاد الاستلام عدّى، فالمشروع يبقى جاهز للاستلام.")
             p = Project(code=body.prefix, name_ar=body.name, developer_ar=body.developer, market=body.market,
                         governorate=body.governorate, city_ar=body.city, district_ar=body.area,
-                        total_area_feddan=body.total_area_feddan, listing_prefix=body.prefix)
+                        total_area_feddan=body.total_area_feddan, listing_prefix=body.prefix,
+                        lat=body.place.lat if body.place else None, lng=body.place.lng if body.place else None)
             s.add(p)
             await s.flush()
             if body.market in (Market.RENT, Market.LAND):
@@ -362,7 +368,9 @@ class ProjectsDesk:
                           prefix=p.listing_prefix, example_code=example_code(p), state=state,
                           state_ar=STATE_AR[state], listings=listings, documents=documents,
                           main=p.code == self._projects.main_code, can_delete=blocked is None,
-                          delete_blocked_ar=blocked)
+                          delete_blocked_ar=blocked,
+                          pin=PinOut(lat=float(p.lat), lng=float(p.lng)) if p.lat is not None and p.lng is not None
+                          else None)
 
     def _audit(self, me_id: uuid.UUID, action: str, entity_id: uuid.UUID, before: dict[str, object] | None,
                after: dict[str, object] | None) -> AuditLog:

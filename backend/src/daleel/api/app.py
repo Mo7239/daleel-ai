@@ -42,6 +42,7 @@ from daleel.api.routes import (
     staff_auth,
     support,
     team,
+    tours,
     units,
     units_desk,
     viewings_board,
@@ -91,7 +92,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                    me.router, recommendations.router, team.router, requests_desk.router,
                    viewings_board.router, customers_desk.customers, customers_desk.reminders,
                    units_desk.router, prices_desk.router, offers_desk.router, offers_desk.public, docs_desk.router,
-                   support.customer, support.staff, projects.router):
+                   support.customer, support.staff, projects.router, tours.staff, tours.public):
         app.include_router(router, prefix=API_PREFIX)
     media_dir = LocalMediaStore(settings.media).ensure_root()
     app.mount(settings.media.public_path, MediaFiles(directory=media_dir), name="media")
