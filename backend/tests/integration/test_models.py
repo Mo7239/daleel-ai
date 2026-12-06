@@ -92,8 +92,8 @@ async def test_every_table_is_created(db: Database) -> None:
         tables = set((await s.execute(text(
             "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()"))).scalars())
     assert set(Base.metadata.tables) == tables - {"alembic_version"}
-    assert len(Base.metadata.tables) == 48                       # + rental_terms (R1), land_plot (L1), unit_layout +
-                                                                 # layout_room (T1)
+    assert len(Base.metadata.tables) == 49                       # + rental_terms (R1), land_plot (L1), unit_layout +
+                                                                 # layout_room (T1), project_masterplan (M1)
 
 
 async def test_catalog_graph_and_price_relations(db: Database) -> None:

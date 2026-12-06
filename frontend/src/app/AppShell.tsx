@@ -34,7 +34,7 @@ function useSupportUnread(active: boolean, client: ApiClient): number {
   return active ? unread : 0
 }
 
-/** The header's sections, in order (batch R1: الوحدات · إيجار · أراضي · اسأل دليل · الدعم الفني). On phones they
+/** The header's sections, in order (batch R1: الوحدات · إيجار · أراضي · اسأل دليل · الدعم الفني; M1: + المشاريع). On phones they
  *  take their own row under the logo, each with its short word ("اسأل", "الدعم"). */
 /** What a page may tell the header (useOutletContext): "this page belongs to إيجار" — a flat for rent's page lives at
  *  /units/RH-001 like every unit, so its address alone can't say. Kept per address: it never outlives the page. */
@@ -44,6 +44,7 @@ const SECTIONS: { to: string; short: string; rest?: string; match: (path: string
   { to: '/units', short: 'الوحدات', match: (p) => p.startsWith('/units') },
   { to: '/rent', short: 'إيجار', match: (p) => p.startsWith('/rent') },
   { to: '/lands', short: 'أراضي', match: (p) => p.startsWith('/lands') },
+  { to: '/projects', short: 'المشاريع', match: (p) => p.startsWith('/projects') },
   { to: '/chat', short: 'اسأل', rest: ' دليل', match: (p) => p.startsWith('/chat') },
   { to: '/support', short: 'الدعم', rest: ' الفني', match: (p) => p.startsWith('/support') },
 ]

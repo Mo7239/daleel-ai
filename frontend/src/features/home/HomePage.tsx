@@ -2,7 +2,8 @@
 // only then the units — each block rising into place while scrolling (Reveal), never all at once:
 //
 //   1  the opening     a greeting (or what Daleel is, for a visitor), and the project in numbers (from /units/filters)
-//   2  how it helps    browse the units, ask Daleel, book a viewing
+//   2  the project 3D  the first project with a model turning as the page scrolls (ProjectShowcase, batch M1)
+//      how it helps    browse the units, ask Daleel, book a viewing
 //   3  the units       a customer: their rows (مختارة ليك, كمّل من حيث وقفت, شبه اللي عجبك, على مقاس ميزانيتك,
 //                      جاهزة للاستلام, الأكتر مشاهدة الأسبوع ده); a visitor: the shared rows and why an account helps
 //   4  the closing     not found it yet? ask Daleel
@@ -19,6 +20,8 @@ import { order } from '@/components/ui/order'
 import { Reveal } from '@/components/ui/Reveal'
 import { CardsRow, CardsRowSkeleton } from '@/components/units/CardsRow'
 import { isApiError, recommendationsApi, unitsApi, type HomeFeed, type HomeRow, type HomeRowKey, type UnitFilters } from '@/lib/api'
+
+import { ProjectShowcase } from './ProjectShowcase'
 
 /** The last answer, labelled with the request it answers (while it differs from the current one: loading). */
 type Answer = { key: string; feed: HomeFeed | null; error: string | null }
@@ -77,6 +80,8 @@ export function HomePage() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 pb-20 sm:px-8 lg:px-12">
       <Opening name={signedIn ? (customer?.first_name ?? null) : null} visitor={status === 'guest'} facts={facts} />
+
+      <ProjectShowcase />
 
       <HowItHelps />
 

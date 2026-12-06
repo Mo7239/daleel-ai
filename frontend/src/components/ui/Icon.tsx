@@ -42,6 +42,12 @@ const PATHS = {
   chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8', // the team's performance
   key: 'M14.5 9.5a4.5 4.5 0 1 1-1.3-3.2 4.5 4.5 0 0 1 1.3 3.2M13.2 12.7 20 19.5M17 16.5l2-2M18.5 18l1.5-1.5', // passwords
   headset: 'M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1zM17 20c0 1-2 1.5-4.5 1.5', // الدعم الفني
+  minus: 'M5 12h14',
+  pause: 'M8 5v14M16 5v14', // the model's slow turn: stop it
+  orbit: 'M12 8c5 0 9 1.8 9 4s-4 4-9 4-9-1.8-9-4c0-1.2 1.2-2.3 3.2-3M9 6l-3 2.8L9 11', // the 3D model: turn it
+  pin: 'M12 21s-6-5.6-6-11a6 6 0 0 1 12 0c0 5.4-6 11-6 11M12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5', // where it is on the model
+  layers: 'M12 3 3 8l9 5 9-5zM3 13l9 5 9-5', // a building's floors
+  cube: 'M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5 12 12l8-4.5M12 12v9', // 3D
 } as const
 
 export type IconName = keyof typeof PATHS

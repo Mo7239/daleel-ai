@@ -127,6 +127,7 @@ export type UnitProfile = {
   my_viewing: MyViewing | null // this customer's upcoming viewing of this unit
   place?: PlaceOut | null // its pin (its own or its project's); null: not pinned yet (batch T1)
   tour?: TourBrief | null // its 3D tour, when it has one (batch T1)
+  model_project?: string | null // its project's code when the project has a 3D model (batch M1)
 }
 
 /** On a unit's page: it has a 3D tour (GET /units/{code}/tour loads it when opened). */

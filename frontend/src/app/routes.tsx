@@ -16,6 +16,8 @@ import { MeLayout } from '@/features/me/MeLayout'
 import { MyRequestsPage } from '@/features/me/MyRequestsPage'
 import { MyViewingsPage } from '@/features/me/MyViewingsPage'
 import { UnsubscribePage } from '@/features/offers/UnsubscribePage'
+import { ProjectPage } from '@/features/projects/ProjectPage'
+import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { SupportPage } from '@/features/support/SupportPage'
 import { TourPage } from '@/features/units/TourPage'
 import { UnitPage } from '@/features/units/UnitPage'
@@ -31,6 +33,8 @@ export const routes: RouteObject[] = [
       { path: '/units', element: <UnitsPage key="sale" /> },
       { path: '/rent', element: <UnitsPage key="rent" market="rent" /> }, // إيجار (batch R1): flats for rent only
       { path: '/lands', element: <UnitsPage key="land" market="land" /> }, // أراضي (batch L1): plots only
+      { path: '/projects', element: <ProjectsPage /> }, // المشاريع (batch M1): the projects, the ones with a 3D model first
+      { path: '/projects/:code', element: <ProjectPage /> }, // a project's 3D model with every unit on it (anyone)
       { path: '/units/:code', element: <UnitPage /> },
       { path: '/units/:code/tour', element: <TourPage /> }, // جوه الوحدة (batch T3): anyone with the link
       { path: '/chat', element: <ChatPage /> },

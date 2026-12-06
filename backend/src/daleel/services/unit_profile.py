@@ -25,7 +25,7 @@ from sqlalchemy import select
 from daleel.core.clock import Clock
 from daleel.core.errors import NotFound
 from daleel.core.logging import get_logger
-from daleel.db.models import InteractionEvent
+from daleel.db.models import InteractionEvent, ProjectMasterplan
 from daleel.db.session import Database
 from daleel.db.uow import UnitOfWork
 from daleel.domain.enums import InteractionKind, Market, UnitStatus
@@ -92,6 +92,7 @@ class UnitProfile(BaseModel):
     my_viewing: MyViewing | None = None          # this customer's upcoming viewing of this unit
     place: PlaceOut | None = None                # its pin (its own or its project's); None: not pinned yet
     tour: TourBrief | None = None                # its 3D tour, when it has one (GET /units/{code}/tour)
+    model_project: str | None = None             # its project's code when the project has a 3D model (batch M1)
 
 
 class UnitProfiles:
@@ -112,6 +113,8 @@ class UnitProfiles:
                 raise NotFound("الوحدة دي مش موجودة.", unit_code=unit_code)
             photos, video = await MediaRepository(s).media_of(unit.id)
             tour = await brief_of(s, unit)
+            modelled = await s.scalar(select(ProjectMasterplan.id).where(
+                ProjectMasterplan.project_id == unit.building.phase.project_id))
         quote = (await self._pricing.quotes_for([unit]))[unit.code]
         details = unit_details(unit, quote)
         available = unit.status is UnitStatus.AVAILABLE
@@ -133,7 +136,8 @@ class UnitProfiles:
             plans=plans,
             similar_url=_similar_url(unit.unit_type_code.value, project.code, phase.code, project.market),
             my_viewing=MyViewing.of(mine, self._bookings.rules.slot_minutes) if mine else None,
-            place=place_of(unit, project), tour=tour)
+            place=place_of(unit, project), tour=tour,
+            model_project=project.code if modelled is not None else None)
 
     async def _record_view(self, customer_id: uuid.UUID, unit_id: uuid.UUID) -> None:
         """The recommender's input. Never breaks the page: a failure here is logged and the page still opens."""

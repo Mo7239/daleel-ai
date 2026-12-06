@@ -48,10 +48,10 @@ const RENT_FILTERS: UnitFilters = {
 }
 
 describe('إيجار', () => {
-  it('the header has its five sections in order', async () => {
+  it('the header has its six sections in order', async () => {
     renderApp('/rent')
     const nav = await screen.findByRole('navigation', { name: 'أقسام الموقع' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['الوحدات', 'إيجار', 'أراضي', 'اسأل دليل', 'الدعم الفني'])
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['الوحدات', 'إيجار', 'أراضي', 'المشاريع', 'اسأل دليل', 'الدعم الفني'])
     expect(within(nav).getByRole('link', { name: 'إيجار' })).toHaveAttribute('aria-current', 'page')
   })
 

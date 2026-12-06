@@ -24,4 +24,7 @@ const supportQuiet = [
 // A project's layouts (the new-unit form's 3D tour, batch T3): none, unless a test says otherwise.
 const noLayouts = http.get(`${API}/staff/projects/:code/layouts`, () => HttpResponse.json([]))
 
-export const server = setupServer(voiceOff, ...supportQuiet, projectsQuiet, noLayouts)
+// "المشاريع" (the home page's 3D section asks on every visit, batch M1): none, unless a test says otherwise.
+const noProjects = http.get(`${API}/projects`, () => HttpResponse.json([]))
+
+export const server = setupServer(voiceOff, ...supportQuiet, projectsQuiet, noLayouts, noProjects)

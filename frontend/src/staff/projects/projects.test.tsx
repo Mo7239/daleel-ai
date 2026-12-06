@@ -5,7 +5,7 @@ import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { ProjectOption, ProjectRow, UnitChoices } from '@/lib/api'
+import type { MasterplanRow, ProjectOption, ProjectRow, UnitChoices } from '@/lib/api'
 import { ADMIN, NOUR, renderStaff } from '@/test/renderStaff'
 import { API, MAIN_PROJECT } from '@/test/server'
 
@@ -251,5 +251,46 @@ describe('المشاريع', () => {
     await screen.findByRole('button', { name: /النهارده/ })
     await user.click(screen.getByRole('button', { name: /النهارده/ }))
     expect(asked).toContain('?project=NL')
+  })
+
+  it("a project for sale takes its 3D model: uploaded, shown back, replaced and removed (batch M1)", async () => {
+    let model: MasterplanRow | null = null
+    let posted = 0
+    const shown = { project: 'DALEEL', frames: 48, version: 1, updated_at: '2026-12-06T20:47:22Z', cover_url: '/media/masterplan/c.webp', buildings: ['A', 'B', 'T'], units_placed: 194, units_total: 201, unknown_units: ['Z-999'] }
+    const { user } = renderStaff('/projects', {
+      as: ADMIN,
+      handlers: [
+        http.get(`${API}/staff/projects`, () => HttpResponse.json(board([row(), RIHANA]))),
+        http.get(`${API}/staff/projects/DALEEL/masterplan`, () => HttpResponse.json(model)),
+        http.post(`${API}/staff/projects/DALEEL/masterplan`, async ({ request }) => {
+          expect((await request.formData()).get('file')).toBeTruthy()
+          posted += 1
+          model = { ...shown, version: posted }
+          return HttpResponse.json(model, { status: 201 })
+        }),
+        http.post(`${API}/staff/projects/DALEEL/masterplan/delete`, () => ((model = null), new HttpResponse(null, { status: 204 }))),
+      ],
+    })
+    await screen.findByText('ريحانة')
+    expect(screen.getAllByRole('button', { name: 'موديل المشروع (3D)' })).toHaveLength(1) // sale only
+    await user.click(screen.getByRole('button', { name: 'موديل المشروع (3D)' }))
+    const dialog = await screen.findByRole('dialog', { name: 'موديل دليل (3D)' })
+    expect(await within(dialog).findByText(/لسه مالوش موديل/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'ارفع الموديل' })).toBeDisabled()
+
+    await user.upload(within(dialog).getByLabelText('ملف الموديل (ZIP)'), new File(['PK'], 'daleel.zip', { type: 'application/zip' }))
+    await user.click(within(dialog).getByRole('button', { name: 'ارفع الموديل' }))
+    expect(await within(dialog).findByText('اترفع الموديل. الموقع بيعرضه دلوقتي.')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('194 من 201 وحدة معروضة')
+    expect(dialog).toHaveTextContent('Z-999')
+
+    await user.upload(within(dialog).getByLabelText('ملف الموديل (ZIP)'), new File(['PK'], 'daleel2.zip', { type: 'application/zip' }))
+    await user.click(within(dialog).getByRole('button', { name: 'بدّل الموديل' }))
+    expect(await within(dialog).findByText('اتبدّل الموديل (نسخة 2). الموقع بيعرضه دلوقتي.')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'شيل الموديل' }))
+    await user.click(within(dialog).getByRole('button', { name: 'أكيد، شيله من الموقع' }))
+    expect(await within(dialog).findByText('اتشال الموديل من الموقع.')).toBeInTheDocument()
+    expect(within(dialog).getByText(/لسه مالوش موديل/)).toBeInTheDocument()
   })
 })

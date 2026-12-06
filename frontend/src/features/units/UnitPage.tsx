@@ -4,7 +4,7 @@
 // the shortest contract, the furnishing) in the details, a monthly price, and no building progress. A plot (batch
 // L1): "أراضي", its own facts (use, building ratio, height, frontage, street, facades, utilities, papers), its block.
 // The page itself only writes what the API sends (GET /units/{code}): every price and plan comes from the same
-// PricingService the agent uses. A unit with a 3D tour shows "جوه الوحدة" (batch T3). Under the details: "وحدات شبيهة". The time spent here, "مشاركة" and "اسأل دليل" are
+// PricingService the agent uses. A unit with a 3D tour shows "جوه الوحدة" (batch T3); one in a project with a 3D model, "مكانها في المشروع" (M1). Under the details: "وحدات شبيهة". The time spent here, "مشاركة" and "اسأل دليل" are
 // recorded for the recommender (the API records the visit itself).
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useLocation, useOutletContext, useParams } from 'react-router'
@@ -215,6 +215,27 @@ function Unit({ profile, onBooked }: { profile: UnitProfile; onBooked: (viewing:
                   </span>
                 </span>
                 <span className="inline-flex h-11 items-center rounded-xl bg-bronze px-5 text-sm font-semibold text-on-bronze group-hover:brightness-110">بص على الوحدة من جوه</span>
+              </Link>
+            </Section>
+          )}
+
+          {profile.model_project && (
+            <Section title="مكانها في المشروع" region>
+              <Link
+                to={`/projects/${encodeURIComponent(profile.model_project)}?unit=${encodeURIComponent(card.code)}`}
+                className="group flex flex-wrap items-center gap-4 rounded-2xl border border-line-strong bg-card p-4 transition hover:border-bronze/50 sm:p-5"
+              >
+                <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-bronze/12 text-bronze">
+                  <Icon name="cube" size={26} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[16px] font-semibold">شوفها على موديل {profile.project_ar} 3D</span>
+                  <span className="mt-0.5 block text-sm text-muted">عمارتها ودورها والفيو بتاعها، واللي حواليها متاح ولا اتباع</span>
+                </span>
+                <span className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-bronze/45 px-5 text-sm font-semibold text-bronze group-hover:bg-bronze/10">
+                  <Icon name="pin" size={16} />
+                  مكانها في المشروع
+                </span>
               </Link>
             </Section>
           )}

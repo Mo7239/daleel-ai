@@ -1,7 +1,8 @@
 // "المشاريع" (admins only, batch P1): every project — its market (تمليك / إيجار / أراضي, fixed once it exists), its
 // place, whether it takes listings yet (one of its Arabic PDFs live in Daleel's search) and what it holds.
 // "مشروع جديد" adds one; "عدّل" changes all but its market and prefix; "امسح" asks for the name and is refused while anything hangs on the project. Each project's
-// pin on the map can be set or moved from its row ("المكان", batch T1).
+// pin on the map can be set or moved from its row ("المكان", batch T1), and a project for sale takes its 3D model from
+// "موديل المشروع (3D)" (batch M1).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 
@@ -14,6 +15,7 @@ import { cx } from '@/lib/cx'
 
 import { Modal } from '../Modal'
 import { useStaffSession } from '../useStaffSession'
+import { MasterplanDialog } from './MasterplanDialog'
 import { ProjectDialog } from './ProjectDialog'
 
 const TABS: ('all' | Market)[] = ['all', 'sale', 'rent', 'land']
@@ -41,6 +43,7 @@ export function ProjectsPage() {
   const [deleting, setDeleting] = useState<ProjectRow | null>(null)
   const [editing, setEditing] = useState<ProjectRow | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [modelling, setModelling] = useState<ProjectRow | null>(null)
 
   const load = useCallback(
     (signal?: AbortSignal) =>
@@ -138,6 +141,14 @@ export function ProjectsPage() {
                         </Link>
                       </>
                     )}
+                    {r.market === 'sale' && (
+                      <>
+                        <br />
+                        <button type="button" onClick={() => (setNotice(null), setModelling(r))} className="cursor-pointer hover:text-bronze">
+                          موديل المشروع (3D)
+                        </button>
+                      </>
+                    )}
                   </td>
                   <td className="px-5 text-end">
                     <div className="flex justify-end gap-2">
@@ -194,6 +205,7 @@ export function ProjectsPage() {
           }}
         />
       )}
+      {modelling && <MasterplanDialog client={auth.client} project={modelling.code} name={modelling.name} onClose={() => setModelling(null)} />}
       {deleting && (
         <DeleteDialog
           row={deleting}

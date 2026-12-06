@@ -36,6 +36,7 @@ from daleel.services.favorites import FavoritesService
 from daleel.services.guests import GuestPasses
 from daleel.services.hot_lead import HotLeadEvaluator
 from daleel.services.leads import ProjectDirectory
+from daleel.services.masterplan import MasterplanDesk
 from daleel.services.media import LocalMediaStore
 from daleel.services.my_account import MyAccount
 from daleel.services.my_requests import MyRequests
@@ -102,6 +103,7 @@ class Container:
     projects_desk: ProjectsDesk            # the admin's "المشاريع" + the project picker (batch P1)
     places: PlaceDesk                      # pins on the map: projects and units (batch T1)
     tours: TourDesk                        # unit layouts ("نماذج") and the 3D tours (batch T1)
+    masterplan: MasterplanDesk             # "المشاريع" on the site + each project's 3D model (batch M1)
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -174,7 +176,8 @@ def build_container(settings: Settings, *, db: Database | None = None, redis: Re
                      CustomerSupport(db, redis, clock, settings.support, namespace=f"{namespace}:support"),
                      SupportDesk(db, redis, clock, settings.support, mail, settings.email.site_url,
                                  namespace=f"{namespace}:support"),
-                     projects_desk, PlaceDesk(db, clock), TourDesk(db, clock, media))
+                     projects_desk, PlaceDesk(db, clock), TourDesk(db, clock, media),
+                     MasterplanDesk(db, clock, media, pricing))
 
 
 def _senders(settings: Settings, http: httpx.AsyncClient) -> dict[ContactKind, ContactSender]:
