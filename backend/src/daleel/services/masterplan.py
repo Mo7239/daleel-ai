@@ -7,8 +7,9 @@
                 and every frame are checked; nothing is saved unless all of it is right. Replacing it keeps nothing
                 of the old one; the units' statuses and prices are never in it — they come from the database on
                 every request, so a unit sold this minute is grey on the model this minute.
-    frames      stored twice as WebP (1920 and 960 wide) under masterplan/<content hash>.webp: the same picture is
-                stored once and browsers may keep it.
+    frames      stored as WebP (960 and 1920 wide, and 3840 from a 4K render: the site loads that one only for the
+                frame on screen while zoomed in) under masterplan/<content hash>.webp: the same picture is stored once
+                and browsers may keep it.
     projects    "المشاريع" on the site: the projects for sale with listed units, each with its counts (متاح، محجوز،
                 مباع), its lowest price, its phases — and its model when it has one.
     a project   its page: the project, its phases and buildings, every listed unit (sold and reserved too, without
@@ -51,7 +52,8 @@ log = get_logger(__name__)
 FRAMES = (12, 240)                          # how many frames one turn may have
 FRAME_WIDTH = (960, 4096)
 MAX_UNPACKED_MB = 600
-SIZES = {"lg": (1920, 80), "sm": (960, 74)}  # width, WebP quality
+SIZES = {"xl": (3840, 78), "lg": (1920, 80), "sm": (960, 74)}  # width, WebP quality
+XL_FROM = 2400                              # a narrower frame has no "xl" of its own: zooming in uses its "lg"
 FRAME_NAME = re.compile(r"^(?:frame_?)?(\d{1,4})\.(jpe?g|png|webp)$")
 STATUS_AR: dict[UnitStatus, str] = {UnitStatus.AVAILABLE: "متاحة", UnitStatus.RESERVED: "محجوزة",
                                     UnitStatus.SOLD: "اتباعت"}
@@ -228,6 +230,7 @@ class MasterplanRow(BaseModel):
 class FrameOut(BaseModel):
     lg: str
     sm: str
+    xl: str                                 # zoomed in: 3840 wide (the "lg" again for a model rendered smaller)
 
 
 class Counts(BaseModel):
@@ -411,7 +414,10 @@ class MasterplanDesk:
         out = []
         for data in frames:
             keys = {}
+            wide = Image.open(io.BytesIO(data)).width >= XL_FROM
             for size, (width, quality) in SIZES.items():
+                if size == "xl" and not wide:
+                    continue
                 pic = _webp(data, width, quality)
                 key = frame_key(pic)
                 if not self._store.exists(key):
@@ -464,7 +470,8 @@ class MasterplanDesk:
                         spots={c: UnitSpot.model_validate(v) for c, v in plan.get("units", {}).items() if c in codes})
 
     def _frames(self, mp: ProjectMasterplan) -> list[FrameOut]:
-        return [FrameOut(lg=self._store.url(f["lg"]), sm=self._store.url(f["sm"])) for f in mp.frames]
+        url = self._store.url
+        return [FrameOut(lg=url(f["lg"]), sm=url(f["sm"]), xl=url(f.get("xl", f["lg"]))) for f in mp.frames]
 
     async def _row(self, s: AsyncSession, project: Project, mp: ProjectMasterplan) -> MasterplanRow:
         listed = {u.code for u in await _listed_units(s, [project.id])}

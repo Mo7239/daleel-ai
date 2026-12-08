@@ -41,7 +41,7 @@ const square = (x: number, y: number, s: number): [number, number][] => [
 export const MODEL: ProjectModel = {
   version: 1,
   aspect: 1.7778,
-  frames: [1, 2, 3, 4].map((i) => ({ lg: `/media/masterplan/lg${i}.webp`, sm: `/media/masterplan/sm${i}.webp` })),
+  frames: [1, 2, 3, 4].map((i) => ({ lg: `/media/masterplan/lg${i}.webp`, sm: `/media/masterplan/sm${i}.webp`, xl: `/media/masterplan/xl${i}.webp` })),
   shapes: Object.fromEntries(
     [1, 2, 3, 4].map((f) => [
       String(f),

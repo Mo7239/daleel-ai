@@ -16,7 +16,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useParams, useSearchParams } from 'react-router'
 
 import { useSession } from '@/app/useSession'
-import { Orbit, type OrbitHandle } from '@/components/masterplan/Orbit'
+import { Orbit, type Insets, type OrbitHandle, type Rect } from '@/components/masterplan/Orbit'
 import { Alert } from '@/components/ui/Alert'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Reveal } from '@/components/ui/Reveal'
@@ -143,23 +143,34 @@ function Project({ page }: { page: Page }) {
   // a unit chosen (also from the link of its own page): turn to it
   // a building: the frame that shows it biggest, clear of the side panel
   const buildingBest = useMemo(() => (model ? bestFrames(model) : new Map<string, number>()), [model])
+  // chosen: turn to where it shows (the frame on screen if it already does, clear of the panel), then fly in on it
   const turnedFor = useRef<string | null>(null)
   useEffect(() => {
     const key = unit ?? (building ? `b:${building}` : null)
-    if (!key || turnedFor.current === key) return
+    const was = turnedFor.current
     turnedFor.current = key
-    if (!model) return
-    const here = String(frame + 1)
-    if (unit) {
-      const at = model.spots[unit]?.at[here]
-      const best = bestOf(unit)
-      if ((!at || !clearOfPanel(at[0])) && best !== null) orbit.current?.goTo(best)
+    if (!key) {
+      if (was) orbit.current?.reset() // the panel closed: back out to the whole project
       return
     }
-    const shape = (model.shapes[here] ?? []).find((sh) => (building === 'T' ? sh.unit !== null : sh.id === building))
-    const best = buildingBest.get(building!)
-    if ((!shape || !clearOfPanel(shape.top[0])) && best !== undefined) orbit.current?.goTo(best)
-  }, [unit, building, bestOf, buildingBest, model, frame])
+    if (key === was || !model) return
+    const here = String(frame + 1)
+    let target: number | null = null
+    if (unit) {
+      const at = model.spots[unit]?.at[here]
+      const own = units.get(unit)?.building === 'T' && (model.shapes[here] ?? []).some((sh) => sh.unit === unit)
+      target = (at && clearOfPanel(at[0])) || own ? frame : bestOf(unit)
+    } else {
+      const shape = (model.shapes[here] ?? []).find((sh) => (building === 'T' ? sh.unit !== null : sh.id === building))
+      target = shape && clearOfPanel(shape.top[0]) ? frame : (buildingBest.get(building!) ?? null)
+    }
+    if (target === null) return
+    const f = target
+    orbit.current?.goTo(f, () => {
+      const rect = unit ? unitRect(model, unit, f) : buildingRect(model, building!, f)
+      if (rect) orbit.current?.focus(rect, freeArea(), unit ? { fill: 0.35, most: 2.4 } : { fill: 0.78 })
+    })
+  }, [unit, building, bestOf, buildingBest, model, frame, units])
 
   const located = !!(unit && model?.spots[unit]?.at[String(frame + 1)])
   const panelOpen = !!(unit || building)
@@ -507,4 +518,30 @@ function bestFrames(model: ProjectModel): Map<string, number> {
     for (const [id, score] of per) if (!best.has(id) || score > best.get(id)![1]) best.set(id, [Number(f) - 1, score])
   }
   return new Map([...best].map(([id, [f]]) => [id, f]))
+}
+
+/** The stage the side panel leaves free: on a wide screen the panel is on the right; on a phone it is a sheet below. */
+function freeArea(): Insets {
+  if (typeof window === 'undefined' || window.innerWidth >= 1024) return { top: 90, right: 460, bottom: 90, left: 24 }
+  return { top: 70, right: 8, bottom: Math.round(window.innerHeight * 0.6), left: 8 }
+}
+
+function bounds(polys: [number, number][][]): Rect {
+  const xs = polys.flat().map((p) => p[0])
+  const ys = polys.flat().map((p) => p[1])
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+}
+
+/** A building's outline in a frame (the townhouses: all of them together). */
+function buildingRect(model: ProjectModel, building: string, frame: number): Rect | null {
+  const shapes = (model.shapes[String(frame + 1)] ?? []).filter((sh) => (building === 'T' ? sh.unit !== null : sh.id === building))
+  return shapes.length ? bounds(shapes.flatMap((sh) => sh.polys)) : null
+}
+
+/** Round a unit in a frame: its townhouse's outline, or a flat's point with its neighbours around it. */
+function unitRect(model: ProjectModel, unit: string, frame: number): Rect | null {
+  const own = (model.shapes[String(frame + 1)] ?? []).find((sh) => sh.unit === unit)
+  if (own) return bounds(own.polys)
+  const at = model.spots[unit]?.at[String(frame + 1)]
+  return at ? [at[0] - 0.05, at[1] - 0.06, at[0] + 0.05, at[1] + 0.06] : null
 }

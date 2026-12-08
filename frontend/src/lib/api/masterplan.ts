@@ -10,7 +10,7 @@ import type { UnitStatus } from './units'
 export type ModelPoint = [number, number]
 
 export type StatusCounts = { available: number; reserved: number; sold: number; total: number }
-export type ModelFrame = { lg: string; sm: string }
+export type ModelFrame = { lg: string; sm: string; xl: string } // 1920, 960, and 3840 wide for zooming in (or the lg again)
 
 export type ProjectPhase = {
   code: string

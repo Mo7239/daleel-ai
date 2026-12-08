@@ -6,7 +6,10 @@
 //   turning     drag sideways (not zoomed), the arrows, ← →, or the page's own `goTo` (the shortest way round)
 //   zooming     the wheel (round the pointer), a pinch, + −; zoomed, a drag moves the picture instead of turning it
 //   frames      the first one first, then every 8th, every 4th… — a quick turn is already possible while the rest load;
-//               until a frame is in, the nearest loaded one stands in. 1920 wide on big screens, 960 on phones.
+//               until a frame is in, the nearest loaded one stands in. 1920 wide on big screens, 960 on phones; zoomed
+//               in on a big screen, the frame on screen is fetched again 3840 wide (when the model has it) and swapped in.
+//   focusing    the page can ask to fill a part of the stage with a part of the frame (a building, a unit): the turn
+//               ends first, then the zoom and the move glide there together.
 //   motion      people who asked their system for less motion get no intro turn and no swing.
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 
@@ -26,10 +29,16 @@ export type OrbitView = {
 
 export type OrbitHandle = {
   turn: (steps: number) => void
-  goTo: (frame: number) => void // 0-based, the shortest way round
+  goTo: (frame: number, then?: () => void) => void // 0-based, the shortest way round; `then` once there
   zoomBy: (factor: number) => void
+  focus: (rect: Rect, area: Insets, opts?: { fill?: number; most?: number }) => void
   reset: () => void
 }
+
+/** A part of the frame: x0, y0, x1, y1 as 0–1 of its width and height. */
+export type Rect = [number, number, number, number]
+/** The part of the stage left free (px from each side): what the page's panels don't cover. */
+export type Insets = { top: number; right: number; bottom: number; left: number }
 
 type Props = {
   frames: ModelFrame[]
@@ -46,6 +55,8 @@ type Props = {
 }
 
 const MAX_ZOOM = 2.6
+const SHARP_FROM = 1.25 // zoomed in this far: the frame on screen is swapped for its 3840-wide one
+const GLIDE_MS = 650
 const FRICTION = 0.92 // per 16 ms of swing
 const INTRO_FPS = 6
 const PX_PER_FRAME = 14 // a drag this long turns one frame
@@ -69,6 +80,11 @@ export function Orbit({ frames, aspect, start = 0, spinning = false, onTouched, 
   const frame = wrap(Math.round(pos), n)
   const posNow = useRef(pos)
   posNow.current = pos
+  const zoomNow = useRef(zoom)
+  zoomNow.current = zoom
+  const sharp = useRef(new Map<number, HTMLImageElement>())
+  const asked = useRef(new Set<number>())
+  const [, setSharpCount] = useState(0)
 
   // ------------------------------------------------------------------ size (before the first paint: no empty flash)
   useLayoutEffect(() => {
@@ -116,6 +132,27 @@ export function Orbit({ frames, aspect, start = 0, spinning = false, onTouched, 
   }, [frames, n, big, measured])
 
   const box = fit(size.w, size.h, aspect, zoom, pan)
+  const panNow = useRef(box.pan)
+  panNow.current = box.pan
+
+  // zoomed in on a big screen: the frame on screen, 3840 wide (a moment after it stops changing)
+  const close = big && zoom >= SHARP_FROM
+  useEffect(() => {
+    const f = frames[frame]
+    if (!close || !f || f.xl === f.lg || asked.current.has(frame) || typeof Image === 'undefined') return
+    const wanted = frame
+    const t = setTimeout(() => {
+      asked.current.add(wanted)
+      const img = new Image()
+      img.decoding = 'async'
+      img.onload = () => {
+        sharp.current.set(wanted, img)
+        setSharpCount((c) => c + 1)
+      }
+      img.src = f.xl
+    }, 140)
+    return () => clearTimeout(t)
+  }, [close, frame, frames])
 
   // ------------------------------------------------------------------ draw
   useEffect(() => {
@@ -127,7 +164,7 @@ export function Orbit({ frames, aspect, start = 0, spinning = false, onTouched, 
       c.width = Math.round(size.w * dpr)
       c.height = Math.round(size.h * dpr)
     }
-    let img: HTMLImageElement | null = null
+    let img: HTMLImageElement | null = close ? (sharp.current.get(frame) ?? null) : null
     for (let d = 0; d <= n / 2 && !img; d++) img = images.current[wrap(frame + d, n)] ?? images.current[wrap(frame - d, n)] ?? null
     if (!img) return
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
@@ -181,22 +218,59 @@ export function Orbit({ frames, aspect, start = 0, spinning = false, onTouched, 
   }
 
   const goTo = useCallback(
-    (target: number) => {
+    (target: number, then?: () => void) => {
       spin.current = false
-      if (reducedMotion()) return setPos(target)
+      const after = () => then && setTimeout(then, 0) // once this motion has ended
+      if (reducedMotion()) return (setPos(target), after())
       const begin = Math.round(posNow.current)
       let delta = wrap(target - wrap(begin, n), n)
       if (delta > n / 2) delta -= n
-      if (delta === 0) return setPos(begin)
+      if (delta === 0) return (setPos(begin), after())
       const span = Math.max(260, Math.abs(delta) * 45)
       let t = 0
       run((dt) => {
         t = Math.min(1, t + dt / span)
         setPos(begin + delta * (1 - Math.pow(1 - t, 3)))
+        if (t >= 1) after()
         return t < 1
       })
     },
     [n, run],
+  )
+
+  /** The zoom and the move, together, to (z1, p1). */
+  const glide = useCallback(
+    (z1: number, p1: [number, number]) => {
+      const z0 = zoomNow.current
+      const p0 = panNow.current
+      if (reducedMotion()) return (setZoom(z1), setPan(p1))
+      let t = 0
+      run((dt) => {
+        t = Math.min(1, t + dt / GLIDE_MS)
+        const e = 1 - Math.pow(1 - t, 3)
+        setZoom(z0 + (z1 - z0) * e)
+        setPan([p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e])
+        return t < 1
+      })
+    },
+    [run],
+  )
+
+  const focus = useCallback(
+    ([x0, y0, x1, y1]: Rect, area: Insets, { fill = 0.72, most = MAX_ZOOM }: { fill?: number; most?: number } = {}) => {
+      const { w, h } = size
+      if (!w || !h) return
+      const one = fit(w, h, aspect, 1, [0, 0])
+      const aw = Math.max(80, w - area.left - area.right)
+      const ah = Math.max(80, h - area.top - area.bottom)
+      const fits = Math.min((aw * fill) / Math.max(1e-3, (x1 - x0) * one.w), (ah * fill) / Math.max(1e-3, (y1 - y0) * one.h))
+      const z = Math.min(most, MAX_ZOOM, Math.max(1, fits))
+      const dw = one.w * z
+      const dh = one.h * z
+      const want: [number, number] = [area.left + aw / 2 - (w - dw) / 2 - ((x0 + x1) / 2) * dw, area.top + ah / 2 - (h - dh) / 2 - ((y0 + y1) / 2) * dh]
+      glide(z, fit(w, h, aspect, z, want).pan)
+    },
+    [size, aspect, glide],
   )
 
   const zoomAt = useCallback(
@@ -225,10 +299,14 @@ export function Orbit({ frames, aspect, start = 0, spinning = false, onTouched, 
       turn: (steps) => goTo(wrap(frame + steps, n)),
       goTo,
       zoomBy: (f) => zoomAt(f),
-      reset: () => (touched(), setZoom(1), setPan([0, 0])),
+      focus,
+      reset: () => {
+        touched()
+        glide(1, [0, 0])
+      },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [frame, n, goTo, zoomAt],
+    [frame, n, goTo, zoomAt, focus, glide],
   )
 
   // ------------------------------------------------------------------ pointers

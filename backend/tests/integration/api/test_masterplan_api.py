@@ -127,6 +127,7 @@ async def test_the_admin_uploads_the_model_and_the_page_draws_its_own_units(api:
     model = page["model"]
     assert len(model["frames"]) == FRAMES and model["aspect"] == 1.7778
     assert model["frames"][0]["lg"].endswith(".webp") and model["frames"][0]["sm"] != model["frames"][0]["lg"]
+    assert model["frames"][0]["xl"] == model["frames"][0]["lg"]               # a 960 render: zooming uses its "lg"
     assert set(model["spots"]) == {first.code, second.code}                   # never a unit it doesn't have
     assert model["spots"][first.code]["best"] == 1 and len(model["shapes"]["1"]) == 1
     assert next(b for b in page["buildings"] if b["code"] == "A")["label_ar"] == "عمارة A"
@@ -143,8 +144,10 @@ async def test_the_admin_uploads_the_model_and_the_page_draws_its_own_units(api:
     unit = next(u for u in (await api.http.get(f"{SITE}/DALEEL")).json()["units"] if u["code"] == first.code)
     assert unit["status"] == "sold" and unit["price_egp"] is None
 
-    again = await _post(api, admin, _zip(_plan({second.code: "A"})))
+    again = await _post(api, admin, _zip(_plan({second.code: "A"}), size=(2560, 1440)))      # a sharper render
     assert again.json()["version"] == 2 and again.json()["units_placed"] == 1
+    frame = (await api.http.get(f"{SITE}/DALEEL")).json()["model"]["frames"][0]
+    assert len({frame["sm"], frame["lg"], frame["xl"]}) == 3                   # zooming in gets its own
     assert set((await api.http.get(f"{SITE}/DALEEL")).json()["model"]["spots"]) == {second.code}
 
     assert (await api.http.post(f"{STAFF}/DALEEL/masterplan/delete", headers=admin)).status_code == 204
