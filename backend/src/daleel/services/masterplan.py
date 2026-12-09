@@ -12,8 +12,14 @@
                 and browsers may keep it.
     projects    "المشاريع" on the site: the projects for sale with listed units, each with its counts (متاح، محجوز،
                 مباع), its lowest price, its phases — and its model when it has one.
+    views (M4)  the model can instead be a few fixed views of the project from above ("mode": "views", 1–8 stills
+                up to 8192 wide, rendered at 8K): the site lets the customer drag and zoom inside one, VOOM-style,
+                every unit coloured by its own outline. Such a still is cut into 512-px tiles at every zoom level
+                (masterplan/tiles/<content hash>/<level>/<x>_<y>.webp; level 0 the full size, each next one half):
+                the browser loads only the tiles on screen, sharp at any zoom, light on a phone.
     a project   its page: the project, its phases and buildings, every listed unit (sold and reserved too, without
-                a price: only an available unit's price may be said), and its model.
+                a price: only an available unit's price may be said), and its model — and its live model when it
+                has one (batch M3, services/live_model.py): the page opens with that, the frames stay for weak devices.
 """
 from __future__ import annotations
 
@@ -27,7 +33,7 @@ import zipfile
 from collections import Counter
 from datetime import date, datetime
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import Any, Literal
 
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
@@ -38,12 +44,13 @@ from sqlalchemy.orm import selectinload
 from daleel.core.clock import Clock
 from daleel.core.errors import NotFound, ValidationFailed
 from daleel.core.logging import get_logger
-from daleel.db.models import AuditLog, Building, Phase, Project, ProjectMasterplan, Unit, UnitLayout
+from daleel.db.models import AuditLog, Building, Phase, Project, ProjectLiveModel, ProjectMasterplan, Unit, UnitLayout
 from daleel.db.session import Database
 from daleel.domain.enums import ActorType, Finishing, Market, UnitStatus, UnitTypeCode
 from daleel.domain.labels import CONSTRUCTION_AR, FINISHING_AR, VIEW_AR
 from daleel.domain.places import GOVERNORATE_AR
 from daleel.domain.pricing import QuoteStatus
+from daleel.services.live_model import LiveModelDesk, LiveOut, live_of
 from daleel.services.media import MediaStore
 from daleel.services.pricing import PricingService
 
@@ -51,6 +58,10 @@ log = get_logger(__name__)
 
 FRAMES = (12, 240)                          # how many frames one turn may have
 FRAME_WIDTH = (960, 4096)
+VIEWS = (1, 8)                              # how many stills a "views" model may have (batch M4)
+VIEW_WIDTH = (1920, 8192)
+TILE = 512
+TILE_QUALITY = 82
 MAX_UNPACKED_MB = 600
 SIZES = {"xl": (3840, 78), "lg": (1920, 80), "sm": (960, 74)}  # width, WebP quality
 XL_FROM = 2400                              # a narrower frame has no "xl" of its own: zooming in uses its "lg"
@@ -113,7 +124,8 @@ class UnitSpot(BaseModel):
 class MasterplanFile(BaseModel):
     """masterplan.json, as the pipeline writes it."""
     version: Literal[1]
-    frames: int = Field(ge=FRAMES[0], le=FRAMES[1])
+    mode: Literal["turn", "views"] = "turn"
+    frames: int = Field(ge=VIEWS[0], le=FRAMES[1])
     aspect: float = Field(ge=1.0, le=2.5)
     buildings: dict[str, BuildingMeta] = Field(min_length=1, max_length=60)
     shapes: dict[str, list[Shape]]
@@ -121,6 +133,10 @@ class MasterplanFile(BaseModel):
 
     @model_validator(mode="after")
     def _frames(self) -> MasterplanFile:
+        low, high = FRAMES if self.mode == "turn" else VIEWS
+        if not low <= self.frames <= high:
+            what = "اللفة لازم تبقى" if self.mode == "turn" else "الصور الثابتة لازم تبقى"
+            raise ValueError(f"{what} من {low} لـ {high}.")
         known = {str(i) for i in range(1, self.frames + 1)}
         if not set(self.shapes) <= known:
             raise ValueError("فيه أشكال لفريمات مش موجودة.")
@@ -172,7 +188,7 @@ def read_package(data: bytes) -> Package:
     if sorted(numbered) != list(range(1, plan.frames + 1)):
         raise ValidationFailed(f"المطلوب {plan.frames} فريم مترقمين من 1 لـ {plan.frames}، والموجود {len(numbered)}.")
     frames = [zf.read(numbered[i]) for i in range(1, plan.frames + 1)]
-    _check_frames(frames, plan.aspect)
+    _check_frames(frames, plan.aspect, FRAME_WIDTH if plan.mode == "turn" else VIEW_WIDTH)
     return Package(plan=plan, frames=frames)
 
 
@@ -181,7 +197,7 @@ def _junk(name: str) -> bool:
     return base.name.startswith(".") or "__MACOSX" in base.parts
 
 
-def _check_frames(frames: list[bytes], aspect: float) -> None:
+def _check_frames(frames: list[bytes], aspect: float, widths: tuple[int, int]) -> None:
     size = None
     for i, data in enumerate(frames, start=1):
         try:
@@ -192,8 +208,8 @@ def _check_frames(frames: list[bytes], aspect: float) -> None:
             raise ValidationFailed(f"الفريم رقم {i} مش صورة مقروءة.") from e
         if size is None:
             size = (w, h)
-            if not FRAME_WIDTH[0] <= w <= FRAME_WIDTH[1]:
-                raise ValidationFailed(f"عرض الفريمات لازم يكون بين {FRAME_WIDTH[0]} و{FRAME_WIDTH[1]} بكسل.")
+            if not widths[0] <= w <= widths[1]:
+                raise ValidationFailed(f"عرض الفريمات لازم يكون بين {widths[0]} و{widths[1]} بكسل.")
             if abs(w / h - aspect) > 0.01:
                 raise ValidationFailed("مقاس الفريمات مش زي اللي مكتوب في masterplan.json.")
         elif (w, h) != size:
@@ -217,6 +233,7 @@ def frame_key(data: bytes) -> str:
 class MasterplanRow(BaseModel):
     """Output: the dashboard's view of a project's model."""
     project: str
+    mode: Literal["turn", "views"] = "turn"   # a turn's frames, or stills from above (batch M4)
     frames: int
     version: int
     updated_at: datetime
@@ -227,10 +244,20 @@ class MasterplanRow(BaseModel):
     unknown_units: list[str]                # in the file but not listed in the project (the first 12)
 
 
+class TilesOut(BaseModel):
+    """A still cut into tiles (batch M4): level 0 is the full size, each next level half; a tile is `size` px."""
+    base: str                               # base + f"{level}/{x}_{y}.webp"
+    width: int
+    height: int
+    size: int
+    levels: int
+
+
 class FrameOut(BaseModel):
     lg: str
     sm: str
     xl: str                                 # zoomed in: 3840 wide (the "lg" again for a model rendered smaller)
+    tiles: TilesOut | None = None           # a "views" model's still: its tiles
 
 
 class Counts(BaseModel):
@@ -262,6 +289,7 @@ class ProjectCard(BaseModel):
     phases: list[PhaseOut]
     cover_url: str | None                   # its model's first frame (None: no model yet)
     has_model: bool
+    has_live: bool = False                  # a live 3D model too (batch M3): the page opens with it
     turn: list[FrameOut] = []               # its model's frames: the cards and the home page turn it (no hotspots)
 
 
@@ -295,7 +323,9 @@ class UnitOut(BaseModel):
 
 
 class ModelOut(BaseModel):
-    """The model as the page draws it: frames + hotspots (only for the project's listed units)."""
+    """The model as the page draws it: frames + hotspots (only for the project's listed units). "views": a few
+    stills to drag and zoom in, every unit its own outline (batch M4); "turn": the frames of one turn (batch M1)."""
+    mode: Literal["turn", "views"] = "turn"
     version: int
     aspect: float
     frames: list[FrameOut]
@@ -309,15 +339,18 @@ class ProjectPage(BaseModel):
     buildings: list[BuildingOut]
     units: list[UnitOut]
     model: ModelOut | None
+    live: LiveOut | None = None             # the live model (batch M3); "model" stays: the turn for weak devices
 
 
 # ------------------------------------------------------------------------------------------------ the desk
 class MasterplanDesk:
-    def __init__(self, db: Database, clock: Clock, store: MediaStore, pricing: PricingService) -> None:
+    def __init__(self, db: Database, clock: Clock, store: MediaStore, pricing: PricingService,
+                 live: LiveModelDesk) -> None:
         self._db = db
         self._clock = clock
         self._store = store
         self._pricing = pricing
+        self._live = live
 
     # ============================================================ the dashboard
     async def info(self, project_code: str) -> MasterplanRow | None:
@@ -333,7 +366,7 @@ class MasterplanDesk:
             if project.market is not Market.SALE:
                 raise ValidationFailed("موديل المشروع للمشاريع اللي فيها وحدات للبيع بس.")
         package = await asyncio.to_thread(read_package, data)
-        frames = await asyncio.to_thread(self._store_frames, package.frames)
+        frames = await asyncio.to_thread(self._store_frames, package.frames, package.plan.mode == "views")
         async with self._db.session() as s:
             project = await _project(s, project_code, lock=True)
             mp = await _model_of(s, project.id)
@@ -347,7 +380,7 @@ class MasterplanDesk:
             mp.frame_count = package.plan.frames
             mp.aspect = round(package.plan.aspect, 4)          # type: ignore[assignment]
             mp.frames = frames
-            mp.plan = package.plan.model_dump(mode="json", exclude={"version", "frames", "aspect"})
+            mp.plan = package.plan.model_dump(mode="json", exclude={"version", "frames", "aspect"})   # + its mode
             await s.flush()
             self._audit(s, me_id, "project.masterplan", project.id, before,
                         {"version": mp.version, "frames": mp.frame_count})
@@ -375,12 +408,14 @@ class MasterplanDesk:
                 select(Project).where(Project.market == Market.SALE).options(selectinload(Project.phases))))
             units = await _listed_units(s, [p.id for p in projects])
             models = {m.project_id: m for m in await s.scalars(select(ProjectMasterplan))}
+            lives = set(await s.scalars(select(ProjectLiveModel.project_id)))
         prices = await self._prices(units)
         by_project: dict[uuid.UUID, list[Unit]] = {}
         for u in units:
             by_project.setdefault(u.building.phase.project_id, []).append(u)
-        cards = [self._card(p, by_project[p.id], prices, models.get(p.id)) for p in projects if p.id in by_project]
-        return sorted(cards, key=lambda c: (not c.has_model, c.name_ar))
+        cards = [self._card(p, by_project[p.id], prices, models.get(p.id), p.id in lives)
+                 for p in projects if p.id in by_project]
+        return sorted(cards, key=lambda c: (not (c.has_model or c.has_live), c.name_ar))
 
     async def project(self, code: str) -> ProjectPage:
         async with self._db.session() as s:
@@ -393,6 +428,7 @@ class MasterplanDesk:
             if not units:
                 raise NotFound("المشروع ده لسه مفيهوش وحدات معروضة.")
             mp = await _model_of(s, project.id)
+            lm = await live_of(s, project.id)
             layouts = list(await s.scalars(select(UnitLayout).where(UnitLayout.project_id == project.id)))
         prices = await self._prices(units)
         fits = {(lay.unit_type_code, lay.bathrooms, lay.finishing) for lay in layouts}
@@ -401,19 +437,22 @@ class MasterplanDesk:
         for u in units:
             buildings.setdefault(u.building.code, []).append(u)
         return ProjectPage(
-            project=self._card(project, units, prices, mp),
+            project=self._card(project, units, prices, mp, lm is not None),
             buildings=[BuildingOut(code=b, label_ar=meta[b].label_ar if b in meta else f"عمارة {b}",
                                    phase=us[0].building.phase.code, floors=max(u.floor for u in us) + 1,
                                    counts=_counts(us), price_from=_lowest(us, prices))
                        for b, us in sorted(buildings.items())],
             units=[self._unit(u, prices, fits) for u in sorted(units, key=lambda u: u.code)],
-            model=self._model(mp, {u.code for u in units}) if mp is not None else None)
+            model=self._model(mp, {u.code for u in units}) if mp is not None else None,
+            live=self._live.out(lm) if lm is not None else None)
 
     # ============================================================ internals
-    def _store_frames(self, frames: list[bytes]) -> list[dict[str, str]]:
+    def _store_frames(self, frames: list[bytes], tiled: bool = False) -> list[dict[str, Any]]:
         out = []
         for data in frames:
-            keys = {}
+            keys: dict[str, Any] = {}
+            if tiled:
+                keys["tiles"] = self._store_tiles(data)
             wide = Image.open(io.BytesIO(data)).width >= XL_FROM
             for size, (width, quality) in SIZES.items():
                 if size == "xl" and not wide:
@@ -426,6 +465,26 @@ class MasterplanDesk:
             out.append(keys)
         return out
 
+    def _store_tiles(self, data: bytes) -> dict[str, Any]:
+        """Cut a still into 512-px WebP tiles at every level (full size, half, quarter …, down to one tile)."""
+        img = Image.open(io.BytesIO(data)).convert("RGB")
+        folder = f"masterplan/tiles/{hashlib.sha256(data).hexdigest()[:16]}"
+        width, height = img.size
+        level = 0
+        while True:
+            if not self._store.exists(f"{folder}/{level}/0_0.webp"):
+                for ty in range(0, img.height, TILE):
+                    for tx in range(0, img.width, TILE):
+                        tile = img.crop((tx, ty, min(tx + TILE, img.width), min(ty + TILE, img.height)))
+                        buf = io.BytesIO()
+                        tile.save(buf, "WEBP", quality=TILE_QUALITY, method=4)
+                        self._store.save(f"{folder}/{level}/{tx // TILE}_{ty // TILE}.webp", buf.getvalue())
+            if img.width <= TILE and img.height <= TILE:
+                break
+            img = img.resize((max(1, (img.width + 1) // 2), max(1, (img.height + 1) // 2)), Image.Resampling.LANCZOS)
+            level += 1
+        return {"folder": folder, "width": width, "height": height, "size": TILE, "levels": level + 1}
+
     async def _prices(self, units: list[Unit]) -> dict[str, tuple[int, int | None]]:
         """Available units whose price may be said: code → (price, the list price before a live offer)."""
         available = [u for u in units if u.status is UnitStatus.AVAILABLE]
@@ -434,7 +493,7 @@ class MasterplanDesk:
                 if q.status is QuoteStatus.OK and q.price_egp is not None}
 
     def _card(self, project: Project, units: list[Unit], prices: dict[str, tuple[int, int | None]],
-              mp: ProjectMasterplan | None) -> ProjectCard:
+              mp: ProjectMasterplan | None, live: bool) -> ProjectCard:
         by_phase: dict[str, list[Unit]] = {}
         for u in units:
             by_phase.setdefault(u.building.phase.code, []).append(u)
@@ -449,7 +508,7 @@ class MasterplanDesk:
                              counts=_counts(by_phase.get(p.code, [])))
                     for p in project.phases if p.code in by_phase],
             cover_url=self._store.url(mp.frames[0]["lg"]) if mp is not None and mp.frames else None,
-            has_model=mp is not None, turn=self._frames(mp) if mp is not None else [])
+            has_model=mp is not None, has_live=live, turn=self._turn(mp))
 
     @staticmethod
     def _unit(u: Unit, prices: dict[str, tuple[int, int | None]],
@@ -465,19 +524,32 @@ class MasterplanDesk:
 
     def _model(self, mp: ProjectMasterplan, codes: set[str]) -> ModelOut:
         plan = mp.plan
-        return ModelOut(version=mp.version, aspect=float(mp.aspect), frames=self._frames(mp),
+        return ModelOut(mode=plan.get("mode", "turn"), version=mp.version, aspect=float(mp.aspect),
+                        frames=self._frames(mp),
                         shapes={k: [Shape.model_validate(x) for x in v] for k, v in plan.get("shapes", {}).items()},
                         spots={c: UnitSpot.model_validate(v) for c, v in plan.get("units", {}).items() if c in codes})
 
+    def _turn(self, mp: ProjectMasterplan | None) -> list[FrameOut]:
+        """What the cards and the home page turn: the frames of a turn; a "views" model's first still only."""
+        if mp is None:
+            return []
+        frames = self._frames(mp)
+        return frames[:1] if mp.plan.get("mode") == "views" else frames
+
     def _frames(self, mp: ProjectMasterplan) -> list[FrameOut]:
         url = self._store.url
-        return [FrameOut(lg=url(f["lg"]), sm=url(f["sm"]), xl=url(f.get("xl", f["lg"]))) for f in mp.frames]
+        return [FrameOut(lg=url(f["lg"]), sm=url(f["sm"]), xl=url(f.get("xl", f["lg"])),
+                         tiles=TilesOut(base=url(f["tiles"]["folder"]) + "/", width=f["tiles"]["width"],
+                                        height=f["tiles"]["height"], size=f["tiles"]["size"],
+                                        levels=f["tiles"]["levels"]) if "tiles" in f else None)
+                for f in mp.frames]
 
     async def _row(self, s: AsyncSession, project: Project, mp: ProjectMasterplan) -> MasterplanRow:
         listed = {u.code for u in await _listed_units(s, [project.id])}
         spots = mp.plan.get("units", {})
         placed = {c for c, v in spots.items() if v.get("at")}
-        return MasterplanRow(project=project.code, frames=mp.frame_count, version=mp.version,
+        return MasterplanRow(project=project.code, mode=mp.plan.get("mode", "turn"), frames=mp.frame_count,
+                             version=mp.version,
                              updated_at=mp.updated_at, cover_url=self._store.url(mp.frames[0]["sm"]),
                              buildings=sorted(mp.plan.get("buildings", {})),
                              units_placed=len(placed & listed), units_total=len(listed),

@@ -1,5 +1,14 @@
 // A project's page (batch M1): the project as a 3D model you turn, with every unit on it where it really is.
 //
+//   stills (M4)   a project whose model is a few fixed views from above ("views") opens with them, VOOM-style: drag and
+//                 zoom deep into an 8K still, switch views from their pictures at the bottom, every unit washed in its
+//                 status's colour on its own facade, its number on it when zoomed in. The live model (if any) is a
+//                 button beside them ("جولة حرة 3D"), and where a unit shows in no still, the way to see it.
+//
+//   live (M3)     a project with a live 3D model opens with it (LiveStage): the compound moved through freely, the
+//                 same filters and panels. A device that can't run it (no WebGL 2, weak), or a model that fails to
+//                 load, gets the frames below instead; the visitor can switch between the two (kept on this browser).
+//
 //   the stage     the model fills the screen under the header; the project's name and numbers on one side, the
 //                 filters on top, the controls and the colours' key at the bottom. It turns slowly on its own until
 //                 the first touch.
@@ -17,6 +26,8 @@ import { Link, useParams, useSearchParams } from 'react-router'
 
 import { useSession } from '@/app/useSession'
 import { Orbit, type Insets, type OrbitHandle, type Rect } from '@/components/masterplan/Orbit'
+import { Stills } from '@/components/masterplan/Stills'
+import { canRunLive, savedView, saveView, type View3d } from '@/components/site3d/support'
 import { Alert } from '@/components/ui/Alert'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Reveal } from '@/components/ui/Reveal'
@@ -24,9 +35,11 @@ import { money, monthYear } from '@/components/units/format'
 import { isApiError, masterplanApi, type ProjectModel, type ProjectPage as Page, type ProjectUnit, type UnitStatus } from '@/lib/api'
 import { cx } from '@/lib/cx'
 
+import LiveStage, { type LiveHandle } from './LiveStage'
 import { ModelLayer } from './ModelLayer'
 import { BuildingPanel, UnitPanel } from './Panels'
-import { millions, STATUS, STATUSES, taken } from './look'
+import { StillsLayer } from './StillsLayer'
+import { millions, MODEL_COLOR, STATUS, STATUSES, taken } from './look'
 
 const FULL = 'h-[calc(100dvh-var(--header-h,73px))]'
 const LOAD_FAILED = 'مقدرناش نفتح المشروع دلوقتي.'
@@ -79,7 +92,13 @@ export function ProjectPage() {
 }
 
 function Project({ page }: { page: Page }) {
-  const { project, model } = page
+  const { project, model, live } = page
+  // the live model when it can run here (and the visitor didn't pick the frames); else the frames; else nothing
+  const [runs] = useState(() => !!live && canRunLive())
+  const stills = model?.mode === 'views' // the stills lead; the live model is the button beside them
+  const [view, setView] = useState<View3d | null>(() => (runs && !stills && (!model || savedView() !== 'frames') ? 'live' : model ? 'frames' : null))
+  const pick = (v: View3d) => (saveView(v), setView(v))
+  const dot = (s: UnitStatus) => (view === 'live' || stills ? MODEL_COLOR[s] : STATUS[s].color) // the legend matches the model
   const [params, setParams] = useSearchParams()
   const units = useMemo(() => new Map(page.units.map((u) => [u.code, u])), [page.units])
   const buildings = useMemo(() => new Map(page.buildings.map((b) => [b.code, b])), [page.buildings])
@@ -104,8 +123,9 @@ function Project({ page }: { page: Page }) {
   const [hoverUnit, setHoverUnit] = useState<string | null>(null)
   const [frame, setFrame] = useState(0)
   const [loaded, setLoaded] = useState(0)
-  const [playing, setPlaying] = useState(() => !unit) // a link to a unit opens still, turned to it
+  const [playing, setPlaying] = useState(() => !unit && !stills) // a link to a unit opens still, turned to it
   const orbit = useRef<OrbitHandle>(null)
+  const liveRef = useRef<LiveHandle>(null)
   const stageRef = useRef<HTMLDivElement>(null)
 
   const choose = useCallback(
@@ -146,6 +166,7 @@ function Project({ page }: { page: Page }) {
   // chosen: turn to where it shows (the frame on screen if it already does, clear of the panel), then fly in on it
   const turnedFor = useRef<string | null>(null)
   useEffect(() => {
+    if (view !== 'frames') return void (turnedFor.current = null) // the live model flies by itself
     const key = unit ?? (building ? `b:${building}` : null)
     const was = turnedFor.current
     turnedFor.current = key
@@ -158,21 +179,33 @@ function Project({ page }: { page: Page }) {
     let target: number | null = null
     if (unit) {
       const at = model.spots[unit]?.at[here]
-      const own = units.get(unit)?.building === 'T' && (model.shapes[here] ?? []).some((sh) => sh.unit === unit)
-      target = (at && clearOfPanel(at[0])) || own ? frame : bestOf(unit)
+      const own = (stills || units.get(unit)?.building === 'T') && (model.shapes[here] ?? []).some((sh) => sh.unit === unit)
+      const best = bestOf(unit)
+      // on the stills: stay on this one only if the unit shows here about as well as in its best (else a sliver)
+      const fine = !stills || best === null || unitArea(model, unit, frame) >= 0.8 * unitArea(model, unit, best)
+      target = ((at && clearOfPanel(at[0])) || own) && fine ? frame : best
     } else {
-      const shape = (model.shapes[here] ?? []).find((sh) => (building === 'T' ? sh.unit !== null : sh.id === building))
+      const shape = (model.shapes[here] ?? []).find((sh) => (building === 'T' ? sh.id === 'T' || sh.unit !== null : sh.id === building))
       target = shape && clearOfPanel(shape.top[0]) ? frame : (buildingBest.get(building!) ?? null)
     }
     if (target === null) return
     const f = target
     orbit.current?.goTo(f, () => {
       const rect = unit ? unitRect(model, unit, f) : buildingRect(model, building!, f)
-      if (rect) orbit.current?.focus(rect, freeArea(), unit ? { fill: 0.35, most: 2.4 } : { fill: 0.78 })
+      if (rect) orbit.current?.focus(rect, freeArea(stageRef.current?.clientHeight), unit ? { fill: stills ? 0.5 : 0.35, most: 2.4 } : { fill: 0.78 })
     })
-  }, [unit, building, bestOf, buildingBest, model, frame, units])
+  }, [unit, building, bestOf, buildingBest, model, frame, units, view, stills])
 
-  const located = !!(unit && model?.spots[unit]?.at[String(frame + 1)])
+  // on the live model: the filters' units — a chosen building shows all of its own, so its floors read at a glance
+  const liveShown = useCallback(
+    (c: string) => {
+      const u = units.get(c)
+      return !!u && (building ? u.building === building : shown(u))
+    },
+    [units, building, shown],
+  )
+
+  const located = view === 'live' || !!(unit && model?.spots[unit]?.at[String(frame + 1)])
   const panelOpen = !!(unit || building)
   const status = (s: UnitStatus) =>
     setFilters((f) => {
@@ -200,8 +233,56 @@ function Project({ page }: { page: Page }) {
 
   return (
     <div>
-      <section ref={stageRef} aria-label={`${project.name_ar} 3D`} className={cx('relative overflow-hidden bg-ink', model ? FULL : 'min-h-[420px]')}>
-        {model ? (
+      <section ref={stageRef} aria-label={`${project.name_ar} 3D`} className={cx('relative overflow-hidden bg-ink', view ? FULL : 'min-h-[420px]')}>
+        {view === 'live' && live ? (
+          <LiveStage
+            ref={liveRef}
+            base={live.base_url}
+            label={`موديل ${project.name_ar} الحي: اسحب علشان تلف، والعجلة أو صباعين علشان تقرّب، والأسهم علشان تتحرك`}
+            units={units}
+            show={liveShown}
+            unit={unit}
+            building={building}
+            onUnit={(u) => units.has(u) && choose({ unit: u })}
+            onBuilding={(b) => buildings.has(b) && choose({ building: b })}
+            onHome={() => choose({})}
+            onFail={() => setView(model ? 'frames' : null)}
+            onFullscreen={fullscreen}
+            onFrames={model ? () => pick('frames') : null}
+            inset={panelOpen ? panelCover() : NO_COVER}
+            className="absolute inset-0"
+          />
+        ) : view === 'frames' && model && stills ? (
+          <Stills
+            ref={orbit}
+            frames={model.frames}
+            aspect={model.aspect}
+            start={unit ? (bestOf(unit) ?? 0) : 0}
+            label={`صور ${project.name_ar} من فوق: اسحب علشان تتحرك، والعجلة أو صباعين علشان تقرّب، والأسهم علشان تغيّر المنظر`}
+            className="absolute inset-0"
+            onFrame={setFrame}
+            onLoaded={setLoaded}
+          >
+            {(v) => (
+              <StillsLayer
+                view={v}
+                model={model}
+                units={units}
+                buildings={buildings}
+                phases={phases}
+                shown={shown}
+                building={building}
+                unit={unit}
+                hoverBuilding={hoverBuilding}
+                hoverUnit={hoverUnit}
+                onHoverBuilding={setHoverBuilding}
+                onHoverUnit={setHoverUnit}
+                onBuilding={(b) => choose({ building: b })}
+                onUnit={(u) => choose({ unit: u })}
+              />
+            )}
+          </Stills>
+        ) : view === 'frames' && model ? (
           <Orbit
             ref={orbit}
             frames={model.frames}
@@ -254,22 +335,22 @@ function Project({ page }: { page: Page }) {
           <div className="mt-3 flex flex-wrap gap-2">
             {STATUSES.map((s) => (
               <span key={s} className="flex items-center gap-1.5 rounded-full border border-cream/15 bg-ink/60 px-2.5 py-1 text-[12.5px] backdrop-blur-md">
-                <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
+                <span className="size-2 rounded-full" style={{ background: dot(s) }} />
                 <b className="tabular-nums">{project.counts[s]}</b> {STATUS[s].plural}
               </span>
             ))}
           </div>
-          {!model && <NoModel />}
+          {!view && <NoModel />}
         </div>
 
-        {model && (
+        {view && (
           <>
             {/* the filters */}
             <div className={cx('absolute top-4 end-4 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2 sm:top-6 sm:end-6', 'max-lg:top-auto max-lg:end-auto max-lg:start-4 max-lg:bottom-20 max-lg:items-start', panelOpen && 'max-lg:hidden')}>
               <ChipRow label="الحالة">
                 {STATUSES.map((s) => (
                   <Chip key={s} on={filters.status.has(s)} onClick={() => status(s)}>
-                    <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
+                    <span className="size-2 rounded-full" style={{ background: dot(s) }} />
                     {STATUS[s].plural}
                   </Chip>
                 ))}
@@ -294,6 +375,67 @@ function Project({ page }: { page: Page }) {
                 {matchCount} وحدة تناسب اختيارك
               </p>
             </div>
+          </>
+        )}
+
+        {view === 'frames' && stills && model && (
+          <>
+            {/* the views and the controls */}
+            <div className={cx('absolute bottom-4 left-1/2 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-end gap-2 sm:bottom-6', panelOpen && 'max-lg:hidden')}>
+              {model.frames.length > 1 && (
+                <div role="group" aria-label="المناظر" className="flex gap-1.5 rounded-2xl border border-cream/15 bg-ink/70 p-1.5 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.9)] backdrop-blur-xl">
+                  {model.frames.map((f, i) => (
+                    <button
+                      key={f.sm}
+                      type="button"
+                      aria-label={`المنظر ${i + 1}`}
+                      aria-pressed={i === frame}
+                      onClick={() => orbit.current?.goTo(i)}
+                      className={cx('relative h-10 w-[58px] cursor-pointer overflow-hidden rounded-lg ring-2 transition sm:h-14 sm:w-[100px] sm:rounded-xl', i === frame ? 'ring-bronze' : 'opacity-70 ring-transparent hover:opacity-100')}
+                    >
+                      <img src={f.sm} alt="" className="size-full object-cover" loading="lazy" />
+                      <span className="absolute start-1.5 bottom-1 rounded bg-ink/70 px-1 text-[10.5px] text-cream">{i + 1}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-center gap-1 rounded-2xl border border-cream/15 bg-ink/70 p-1.5 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.9)] backdrop-blur-xl">
+                <Ctl icon="minus" label="بعّد" onClick={() => orbit.current?.zoomBy(1 / 1.5)} />
+                <Ctl icon="plus" label="قرّب" onClick={() => orbit.current?.zoomBy(1.5)} />
+                <span className="max-sm:hidden">
+                  <Ctl icon="refresh" label="رجّع الصورة كلها" onClick={() => (orbit.current?.reset(), choose({}))} />
+                </span>
+                <span className="max-sm:hidden">
+                  <Ctl icon="expand" label="ملء الشاشة" onClick={fullscreen} />
+                </span>
+              </div>
+            </div>
+
+            {/* the live model, beside the stills */}
+            {runs && (
+              <button
+                type="button"
+                onClick={() => pick('live')}
+                className={cx('absolute end-4 bottom-24 flex h-11 cursor-pointer items-center gap-2 rounded-2xl border border-bronze/40 bg-ink/75 px-4 text-[13.5px] font-medium text-cream shadow-[0_12px_40px_-16px_rgb(0_0_0/0.9)] backdrop-blur-xl transition hover:border-bronze hover:bg-bronze/15 sm:end-6 sm:bottom-6', panelOpen && 'max-lg:hidden')}
+              >
+                <Icon name="cube" size={18} className="text-bronze" />
+                جولة حرة 3D
+              </button>
+            )}
+
+            <div className="pointer-events-none absolute start-6 bottom-6 hidden flex-col items-start gap-2 xl:flex">
+              {loaded < 1 && (
+                <div className="w-44 rounded-full bg-ink/60 p-1 backdrop-blur-md" role="progressbar" aria-label="تحميل الصور" aria-valuenow={Math.round(loaded * 100)}>
+                  <div className="h-1 rounded-full bg-bronze transition-[width]" style={{ width: `${Math.max(6, loaded * 100)}%` }} />
+                </div>
+              )}
+              <p className="rounded-full bg-ink/55 px-3 py-1 text-[12px] text-muted backdrop-blur-md">اسحب علشان تتحرك · العجلة علشان تقرّب · دوس على أي وحدة</p>
+            </div>
+          </>
+        )}
+
+        {view === 'frames' && !stills && (
+          <>
 
             {/* the controls */}
             <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-2xl border border-cream/15 bg-ink/70 p-1.5 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.9)] backdrop-blur-xl sm:bottom-6">
@@ -308,6 +450,7 @@ function Project({ page }: { page: Page }) {
               <Ctl icon="minus" label="بعّد" onClick={() => orbit.current?.zoomBy(1 / 1.3)} />
               <Ctl icon="plus" label="قرّب" onClick={() => orbit.current?.zoomBy(1.3)} />
               <Ctl icon="refresh" label="رجّع الموديل لأوله" onClick={() => (orbit.current?.reset(), choose({}))} />
+              {runs && <Ctl icon="cube" label="افتح الموديل الحي" onClick={() => pick('live')} />}
               <span className="mx-1 h-6 w-px bg-cream/15 max-sm:hidden" />
               <span className="max-sm:hidden">
                 <Ctl icon="expand" label="ملء الشاشة" onClick={fullscreen} />
@@ -350,7 +493,15 @@ function Project({ page }: { page: Page }) {
                 unit={units.get(unit)!}
                 projectCode={project.code}
                 located={located}
-                onLocate={bestOf(unit) !== null ? () => (setPlaying(false), orbit.current?.goTo(bestOf(unit)!)) : null}
+                onLocate={
+                  view === 'live'
+                    ? () => liveRef.current?.flyToUnit(unit)
+                    : stills && runs && !model?.spots[unit]?.best
+                      ? () => pick('live') // in no still: the live model flies to it
+                      : bestOf(unit) !== null
+                      ? () => (setPlaying(false), orbit.current?.goTo(bestOf(unit)!))
+                      : null
+                }
               />
             ) : (
               <BuildingPanel
@@ -503,7 +654,7 @@ function bestFrames(model: ProjectModel): Map<string, number> {
   for (const [f, shapes] of Object.entries(model.shapes)) {
     const per = new Map<string, number>()
     for (const sh of shapes) {
-      const id = sh.unit !== null ? 'T' : sh.id
+      const id = model.mode === 'views' || sh.unit === null ? sh.id : 'T'
       let area = 0
       for (const poly of sh.polys) {
         for (let i = 0; i < poly.length; i++) {
@@ -520,10 +671,18 @@ function bestFrames(model: ProjectModel): Map<string, number> {
   return new Map([...best].map(([id, [f]]) => [id, f]))
 }
 
-/** The stage the side panel leaves free: on a wide screen the panel is on the right; on a phone it is a sheet below. */
-function freeArea(): Insets {
+const NO_COVER = { right: 0, bottom: 0 }
+/** What the open panel covers on the live model: the side card on a wide screen, the sheet below on a phone. */
+function panelCover() {
+  const f = freeArea()
+  return typeof window !== 'undefined' && window.innerWidth >= 1024 ? { right: f.right, bottom: 0 } : { right: 0, bottom: f.bottom }
+}
+
+/** The stage the side panel leaves free: on a wide screen the panel is on the right; on a phone it is a sheet below
+ * (at most 62% of the stage, whose height is `stage` when known). */
+function freeArea(stage?: number): Insets {
   if (typeof window === 'undefined' || window.innerWidth >= 1024) return { top: 90, right: 460, bottom: 90, left: 24 }
-  return { top: 70, right: 8, bottom: Math.round(window.innerHeight * 0.6), left: 8 }
+  return { top: 16, right: 8, bottom: Math.round((stage ?? window.innerHeight) * 0.62), left: 8 }
 }
 
 function bounds(polys: [number, number][][]): Rect {
@@ -534,13 +693,30 @@ function bounds(polys: [number, number][][]): Rect {
 
 /** A building's outline in a frame (the townhouses: all of them together). */
 function buildingRect(model: ProjectModel, building: string, frame: number): Rect | null {
-  const shapes = (model.shapes[String(frame + 1)] ?? []).filter((sh) => (building === 'T' ? sh.unit !== null : sh.id === building))
+  const shapes = (model.shapes[String(frame + 1)] ?? []).filter((sh) => (building === 'T' && model.mode !== 'views' ? sh.unit !== null : sh.id === building))
   return shapes.length ? bounds(shapes.flatMap((sh) => sh.polys)) : null
+}
+
+/** How big a unit's outline is in a frame (0 where it doesn't show). */
+function unitArea(model: ProjectModel, unit: string, frame: number): number {
+  const own = (model.shapes[String(frame + 1)] ?? []).find((sh) => sh.unit === unit)
+  let a = 0
+  for (const poly of own?.polys ?? [])
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i]!
+      const [x2, y2] = poly[(i + 1) % poly.length]!
+      a += x1 * y2 - x2 * y1
+    }
+  return Math.abs(a) / 2
 }
 
 /** Round a unit in a frame: its townhouse's outline, or a flat's point with its neighbours around it. */
 function unitRect(model: ProjectModel, unit: string, frame: number): Rect | null {
   const own = (model.shapes[String(frame + 1)] ?? []).find((sh) => sh.unit === unit)
+  if (own && model.mode === 'views') {
+    const [x0, y0, x1, y1] = bounds(own.polys) // a flat on a still: with a little of its building around it
+    return [x0 - 0.03, y0 - 0.035, x1 + 0.03, y1 + 0.035]
+  }
   if (own) return bounds(own.polys)
   const at = model.spots[unit]?.at[String(frame + 1)]
   return at ? [at[0] - 0.05, at[1] - 0.06, at[0] + 0.05, at[1] + 0.06] : null

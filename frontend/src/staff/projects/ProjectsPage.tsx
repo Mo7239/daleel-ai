@@ -2,7 +2,7 @@
 // place, whether it takes listings yet (one of its Arabic PDFs live in Daleel's search) and what it holds.
 // "مشروع جديد" adds one; "عدّل" changes all but its market and prefix; "امسح" asks for the name and is refused while anything hangs on the project. Each project's
 // pin on the map can be set or moved from its row ("المكان", batch T1), and a project for sale takes its 3D model from
-// "موديل المشروع (3D)" (batch M1).
+// "موديل المشروع (3D)" (batch M1) and its live model from "الموديل الحي (3D)" (batch M3).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate } from 'react-router'
 
@@ -15,6 +15,7 @@ import { cx } from '@/lib/cx'
 
 import { Modal } from '../Modal'
 import { useStaffSession } from '../useStaffSession'
+import { LiveModelDialog } from './LiveModelDialog'
 import { MasterplanDialog } from './MasterplanDialog'
 import { ProjectDialog } from './ProjectDialog'
 
@@ -44,6 +45,7 @@ export function ProjectsPage() {
   const [editing, setEditing] = useState<ProjectRow | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [modelling, setModelling] = useState<ProjectRow | null>(null)
+  const [living, setLiving] = useState<ProjectRow | null>(null)
 
   const load = useCallback(
     (signal?: AbortSignal) =>
@@ -147,6 +149,10 @@ export function ProjectsPage() {
                         <button type="button" onClick={() => (setNotice(null), setModelling(r))} className="cursor-pointer hover:text-bronze">
                           موديل المشروع (3D)
                         </button>
+                        <br />
+                        <button type="button" onClick={() => (setNotice(null), setLiving(r))} className="cursor-pointer hover:text-bronze">
+                          الموديل الحي (3D)
+                        </button>
                       </>
                     )}
                   </td>
@@ -206,6 +212,7 @@ export function ProjectsPage() {
         />
       )}
       {modelling && <MasterplanDialog client={auth.client} project={modelling.code} name={modelling.name} onClose={() => setModelling(null)} />}
+      {living && <LiveModelDialog client={auth.client} project={living.code} name={living.name} onClose={() => setLiving(null)} />}
       {deleting && (
         <DeleteDialog
           row={deleting}

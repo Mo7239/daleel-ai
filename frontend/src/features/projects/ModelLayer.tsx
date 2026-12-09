@@ -223,7 +223,7 @@ function place(at: [number, number], view: OrbitView, w: number) {
   return { left, top: below ? at[1] + 22 : undefined, bottom: below ? undefined : view.height - at[1] + 18 }
 }
 
-function UnitTip({ unit, at, view }: { unit: ProjectUnit; at: [number, number]; view: OrbitView }) {
+export function UnitTip({ unit, at, view }: { unit: ProjectUnit; at: [number, number]; view: OrbitView }) {
   const st = STATUS[unit.status]
   return (
     <div role="tooltip" style={place(at, view, 236)} className="pointer-events-none absolute z-10 w-[236px] animate-rise rounded-2xl border border-line-strong bg-ink/88 p-3.5 text-[13px] shadow-[0_18px_50px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl">
@@ -247,7 +247,7 @@ function UnitTip({ unit, at, view }: { unit: ProjectUnit; at: [number, number]; 
   )
 }
 
-function BuildingTip({ building, phase, matching, at, view }: { building: ProjectBuilding; phase?: ProjectPhase; matching: number; at: [number, number]; view: OrbitView }) {
+export function BuildingTip({ building, phase, matching, at, view }: { building: ProjectBuilding; phase?: ProjectPhase; matching: number; at: [number, number]; view: OrbitView }) {
   const c = building.counts
   return (
     <div role="tooltip" style={place([at[0], at[1] - 34], view, 268)} className="pointer-events-none absolute z-10 w-[268px] animate-rise rounded-2xl border border-line-strong bg-ink/88 p-4 text-[13px] shadow-[0_18px_50px_-20px_rgb(0_0_0/0.9)] backdrop-blur-xl">

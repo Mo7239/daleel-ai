@@ -35,7 +35,9 @@ from daleel.services.events import EventLog
 from daleel.services.favorites import FavoritesService
 from daleel.services.guests import GuestPasses
 from daleel.services.hot_lead import HotLeadEvaluator
+from daleel.services.insights import InsightsDesk
 from daleel.services.leads import ProjectDirectory
+from daleel.services.live_model import LiveModelDesk
 from daleel.services.masterplan import MasterplanDesk
 from daleel.services.media import LocalMediaStore
 from daleel.services.my_account import MyAccount
@@ -104,6 +106,8 @@ class Container:
     places: PlaceDesk                      # pins on the map: projects and units (batch T1)
     tours: TourDesk                        # unit layouts ("نماذج") and the 3D tours (batch T1)
     masterplan: MasterplanDesk             # "المشاريع" on the site + each project's 3D model (batch M1)
+    live: LiveModelDesk                    # each project's live 3D model (batch M3)
+    insights: InsightsDesk                 # the admin's "المؤشرات" (batch D1)
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -141,6 +145,7 @@ def build_container(settings: Settings, *, db: Database | None = None, redis: Re
     projects = ProjectDirectory(db, settings.app.project_code)
     catalog = CatalogService(db, pricing, projects)
     cards = CardBuilder(catalog, db, media)
+    live = LiveModelDesk(db, clock, media)
     desk = TicketDesk(clock, settings.crm, WorkingHours.of(settings.booking))
     hot_leads = HotLeadEvaluator(db, clock, settings.crm, desk)  # a booking is a hot-lead signal
     bookings = BookingService(db, clock, settings.booking, hot_leads=hot_leads)
@@ -177,7 +182,8 @@ def build_container(settings: Settings, *, db: Database | None = None, redis: Re
                      SupportDesk(db, redis, clock, settings.support, mail, settings.email.site_url,
                                  namespace=f"{namespace}:support"),
                      projects_desk, PlaceDesk(db, clock), TourDesk(db, clock, media),
-                     MasterplanDesk(db, clock, media, pricing))
+                     MasterplanDesk(db, clock, media, pricing, live), live,
+                     InsightsDesk(db, clock, pricing))
 
 
 def _senders(settings: Settings, http: httpx.AsyncClient) -> dict[ContactKind, ContactSender]:

@@ -32,6 +32,9 @@ dependencies = [
     "argon2-cffi>=25.1",
     "phonenumbers>=9.0",
     "email-validator>=2.2",
+    # ML lead score (L1) — gradient-boosted trees + calibration and metrics; versions pinned to a major release
+    "lightgbm>=4.7,<5",
+    "scikit-learn>=1.9,<2",
     # API (D1)
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -70,11 +73,25 @@ ignore = [
     "N818",                         # domain errors read better without an "Error" suffix (NotFound, Conflict)
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# the ML code keeps the field's names: X is the feature matrix, as in every ML text and library
+"src/daleel/ml/**" = ["N803", "N806"]
+"tests/unit/ml/**" = ["N803", "N806"]
+
 [tool.mypy]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
 mypy_path = "src"
+
+[[tool.mypy.overrides]]
+# scikit-learn and LightGBM ship no type information: their calls are untyped (checked by the tests instead)
+module = ["sklearn.*", "lightgbm.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["daleel.ml.lead_score.train", "daleel.ml.lead_score.model"]
+disallow_untyped_calls = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

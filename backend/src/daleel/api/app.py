@@ -16,6 +16,7 @@ from pathlib import PurePosixPath
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
 from starlette.responses import Response
 from starlette.types import Scope
 
@@ -33,6 +34,7 @@ from daleel.api.routes import (
     customers_desk,
     docs_desk,
     health,
+    insights,
     masterplan,
     me,
     offers_desk,
@@ -94,7 +96,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                    viewings_board.router, customers_desk.customers, customers_desk.reminders,
                    units_desk.router, prices_desk.router, offers_desk.router, offers_desk.public, docs_desk.router,
                    support.customer, support.staff, projects.router, tours.staff, tours.public,
-                   masterplan.public, masterplan.staff):
+                   masterplan.public, masterplan.staff, insights.router):
         app.include_router(router, prefix=API_PREFIX)
     media_dir = LocalMediaStore(settings.media).ensure_root()
     app.mount(settings.media.public_path, MediaFiles(directory=media_dir), name="media")
@@ -114,7 +116,8 @@ async def _start_chat(stack: AsyncExitStack, settings: Settings, c: Container) -
 
 
 MEDIA_TYPES = {".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-               ".mp4": "video/mp4"}
+               ".mp4": "video/mp4", ".glb": "model/gltf-binary", ".json": "application/json"}
+GZIPPED = {".glb", ".json"}             # stored with a ready ".gz" next to them (the live 3D model, batch M3)
 
 
 class MediaFiles(StaticFiles):
@@ -122,14 +125,33 @@ class MediaFiles(StaticFiles):
     browsers may keep it for a year. Video seeking works (HTTP Range: 206 Partial Content).
 
     The content type is set here, not guessed: the guess comes from the operating system, and a Windows machine that
-    doesn't know .webp serves the photos as "application/octet-stream"."""
+    doesn't know .webp serves the photos as "application/octet-stream".
+
+    A live 3D model's .glb / .json files are stored with a compressed copy beside them (".gz", made once at upload):
+    a browser that accepts gzip gets that one — about half the download — and unpacks it itself."""
 
     async def get_response(self, path: str, scope: Scope) -> Response:
-        response = await super().get_response(path, scope)
+        response = await self._gzipped(path, scope) or await super().get_response(path, scope)
         if response.status_code in (200, 206):
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
             kind = MEDIA_TYPES.get(PurePosixPath(path).suffix.lower())
             if kind:
                 response.headers["Content-Type"] = kind
                 response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    async def _gzipped(self, path: str, scope: Scope) -> Response | None:
+        if PurePosixPath(path).suffix.lower() not in GZIPPED:
+            return None
+        accepts = b"".join(v for k, v in scope.get("headers", []) if k == b"accept-encoding")
+        if b"gzip" not in accepts:
+            return None
+        try:
+            response = await super().get_response(path + ".gz", scope)
+        except HTTPException:
+            return None
+        if response.status_code not in (200, 304):
+            return None
+        response.headers["Content-Encoding"] = "gzip"
+        response.headers["Vary"] = "Accept-Encoding"
         return response

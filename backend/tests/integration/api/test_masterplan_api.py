@@ -154,3 +154,35 @@ async def test_the_admin_uploads_the_model_and_the_page_draws_its_own_units(api:
     assert (await api.http.get(f"{SITE}/DALEEL")).json()["model"] is None
     assert (await api.http.post(f"{STAFF}/DALEEL/masterplan/delete", headers=admin)).status_code == 404
     assert (await api.http.get(f"/api/v1/units/{first.code}", headers=salma)).json()["model_project"] is None
+
+
+async def test_a_views_model_is_tiled_and_its_units_are_outlined(api: Api, tidy: None) -> None:
+    """Batch M4: a few stills from above instead of a turn — each cut into tiles at every zoom level."""
+    _, admin = await rep(api, "محمد واصف", "01000000002", admin=True)
+    first, second = (await _listed(api))[:2]
+    plan = {**_plan({first.code: "A", second.code: "A"}, frames=3), "mode": "views"}
+    poly = [[0.1, 0.1], [0.2, 0.1], [0.2, 0.2], [0.1, 0.2]]
+    for f in ("1", "2", "3"):
+        plan["shapes"][f].append({"id": "A", "unit": first.code, "polys": [poly], "top": [0.15, 0.15]})
+
+    bad = await _post(api, admin, _zip({**plan, "mode": "turn"}, frames=3, size=(2048, 1152)))
+    assert bad.status_code == 422 and "اللفة لازم تبقى من 12" in bad.json()["error"]["message_ar"]
+    bad = await _post(api, admin, _zip(plan, frames=3, size=(1280, 720)))
+    assert bad.status_code == 422 and "بين 1920 و8192" in bad.json()["error"]["message_ar"]
+
+    r = await _post(api, admin, _zip(plan, frames=3, size=(2048, 1152)))
+    assert r.status_code == 201, r.text
+    assert (r.json()["mode"], r.json()["frames"]) == ("views", 3)                     # the dashboard says "صور ثابتة"
+    page = (await api.http.get(f"{SITE}/DALEEL")).json()
+    model = page["model"]
+    assert model["mode"] == "views" and len(model["frames"]) == 3
+    tiles = model["frames"][0]["tiles"]
+    assert (tiles["width"], tiles["height"], tiles["size"], tiles["levels"]) == (2048, 1152, 512, 3)
+    assert tiles["base"].startswith("/media/masterplan/tiles/") and tiles["base"].endswith("/")
+    corner = await api.http.get(tiles["base"] + "0/3_2.webp")               # 2048×1152: 4×3 tiles at full size
+    assert corner.status_code == 200 and corner.headers["content-type"] == "image/webp"
+    assert (await api.http.get(tiles["base"] + "2/0_0.webp")).status_code == 200      # one tile at the smallest
+    assert (await api.http.get(tiles["base"] + "0/4_0.webp")).status_code == 404
+    assert [s["unit"] for s in model["shapes"]["2"]] == [None, first.code]
+    card = next(c for c in (await api.http.get(SITE)).json() if c["code"] == "DALEEL")
+    assert card["has_model"] is True and len(card["turn"]) == 1                # the cards show the first still

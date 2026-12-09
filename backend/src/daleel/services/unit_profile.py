@@ -25,7 +25,7 @@ from sqlalchemy import select
 from daleel.core.clock import Clock
 from daleel.core.errors import NotFound
 from daleel.core.logging import get_logger
-from daleel.db.models import InteractionEvent, ProjectMasterplan
+from daleel.db.models import InteractionEvent, ProjectLiveModel, ProjectMasterplan
 from daleel.db.session import Database
 from daleel.db.uow import UnitOfWork
 from daleel.domain.enums import InteractionKind, Market, UnitStatus
@@ -92,7 +92,7 @@ class UnitProfile(BaseModel):
     my_viewing: MyViewing | None = None          # this customer's upcoming viewing of this unit
     place: PlaceOut | None = None                # its pin (its own or its project's); None: not pinned yet
     tour: TourBrief | None = None                # its 3D tour, when it has one (GET /units/{code}/tour)
-    model_project: str | None = None             # its project's code when the project has a 3D model (batch M1)
+    model_project: str | None = None             # its project's code when the project has a 3D model (M1 or M3)
 
 
 class UnitProfiles:
@@ -113,8 +113,9 @@ class UnitProfiles:
                 raise NotFound("الوحدة دي مش موجودة.", unit_code=unit_code)
             photos, video = await MediaRepository(s).media_of(unit.id)
             tour = await brief_of(s, unit)
-            modelled = await s.scalar(select(ProjectMasterplan.id).where(
-                ProjectMasterplan.project_id == unit.building.phase.project_id))
+            pid = unit.building.phase.project_id
+            modelled = (await s.scalar(select(ProjectMasterplan.id).where(ProjectMasterplan.project_id == pid))
+                        or await s.scalar(select(ProjectLiveModel.id).where(ProjectLiveModel.project_id == pid)))
         quote = (await self._pricing.quotes_for([unit]))[unit.code]
         details = unit_details(unit, quote)
         available = unit.status is UnitStatus.AVAILABLE

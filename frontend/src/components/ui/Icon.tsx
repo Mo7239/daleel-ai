@@ -40,6 +40,8 @@ const PATHS = {
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0', // reminders
   file: 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', // documents (the RAG PDFs)
   chart: 'M4 20h16M7 16v-5M12 16V7M17 16v-8', // the team's performance
+  pulse: 'M3 12h4l3-7 4 14 3-7h4', // المؤشرات: the system's pulse
+  views: 'M3 5h7v6H3zM14 5h7v6h-7zM3 15h7v4H3zM14 15h7v4h-7z', // a project's stills: pick a view
   key: 'M14.5 9.5a4.5 4.5 0 1 1-1.3-3.2 4.5 4.5 0 0 1 1.3 3.2M13.2 12.7 20 19.5M17 16.5l2-2M18.5 18l1.5-1.5', // passwords
   headset: 'M4 15v-3a8 8 0 0 1 16 0v3M4 15h3v5H5a1 1 0 0 1-1-1zM20 15h-3v5h2a1 1 0 0 0 1-1zM17 20c0 1-2 1.5-4.5 1.5', // الدعم الفني
   minus: 'M5 12h14',

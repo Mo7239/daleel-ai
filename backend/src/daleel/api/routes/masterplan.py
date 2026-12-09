@@ -5,6 +5,9 @@
     GET    /staff/projects/{code}/masterplan         its model, or null (admins)
     POST   /staff/projects/{code}/masterplan         a new model or the old one replaced: its ZIP (multipart "file")
     POST   /staff/projects/{code}/masterplan/delete  gone (admins)
+    GET    /staff/projects/{code}/live-model         its live model (batch M3), or null (admins)
+    POST   /staff/projects/{code}/live-model         a new live model or the old one replaced: its ZIP ("file")
+    POST   /staff/projects/{code}/live-model/delete  gone (admins); the page falls back to the frames, if any
 """
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ from fastapi import APIRouter, Path, UploadFile, status
 
 from daleel.api.deps import AdminDep, ContainerDep
 from daleel.core.errors import ValidationFailed
+from daleel.services.live_model import LiveModelRow
 from daleel.services.masterplan import MasterplanRow, ProjectCard, ProjectPage
 
 public = APIRouter(prefix="/projects", tags=["projects"])
@@ -59,3 +63,18 @@ async def upload(code: Code, file: UploadFile, who: AdminDep, c: ContainerDep) -
 @staff.post("/{code}/masterplan/delete", status_code=status.HTTP_204_NO_CONTENT)
 async def delete(code: Code, who: AdminDep, c: ContainerDep) -> None:
     await c.masterplan.delete(who.subject_id, code)
+
+
+@staff.get("/{code}/live-model")
+async def live_info(code: Code, who: AdminDep, c: ContainerDep) -> LiveModelRow | None:
+    return await c.live.info(code)
+
+
+@staff.post("/{code}/live-model", status_code=status.HTTP_201_CREATED)
+async def live_upload(code: Code, file: UploadFile, who: AdminDep, c: ContainerDep) -> LiveModelRow:
+    return await c.live.upload(who.subject_id, code, await _zip(file))
+
+
+@staff.post("/{code}/live-model/delete", status_code=status.HTTP_204_NO_CONTENT)
+async def live_delete(code: Code, who: AdminDep, c: ContainerDep) -> None:
+    await c.live.delete(who.subject_id, code)

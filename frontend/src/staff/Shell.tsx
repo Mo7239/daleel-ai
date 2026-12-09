@@ -32,6 +32,7 @@ const WORK: Item[] = [
   { to: '/offers', label: 'العروض', icon: 'megaphone' },
 ]
 const ADMIN: Item[] = [
+  { to: '/insights', label: 'المؤشرات', icon: 'pulse' },
   { to: '/projects', label: 'المشاريع', icon: 'folder' },
   { to: '/team', label: 'الموظفين', icon: 'users' },
   { to: '/performance', label: 'أداء الفريق', icon: 'chart' },

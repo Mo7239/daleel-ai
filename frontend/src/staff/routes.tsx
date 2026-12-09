@@ -8,6 +8,7 @@ import { DocPage } from './docs/DocPage'
 import { DocsPage } from './docs/DocsPage'
 import { FirstPasswordPage } from './FirstPasswordPage'
 import { HomePage } from './HomePage'
+import { InsightsPage } from './insights/InsightsPage'
 import { LoginPage } from './LoginPage'
 import { PasswordPage } from './PasswordPage'
 import { LayoutsPage } from './projects/LayoutsPage'
@@ -48,6 +49,7 @@ export const staffRoutes: RouteObject[] = [
       { path: '/offers', element: <OffersPage /> },
       { path: '/offers/new', element: <NewOfferPage /> },
       { path: '/team', element: <TeamPage /> },
+      { path: '/insights', element: <InsightsPage /> },
       { path: '/performance', element: <PerformancePage /> },
       { path: '/projects', element: <ProjectsPage /> },
       { path: '/projects/:code/layouts', element: <LayoutsPage /> }, // نماذج الوحدات (batch T3): the whole team

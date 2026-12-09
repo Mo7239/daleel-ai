@@ -5,7 +5,7 @@ import { screen, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it, vi } from 'vitest'
 
-import type { MasterplanRow, ProjectOption, ProjectRow, UnitChoices } from '@/lib/api'
+import type { LiveModelRow, MasterplanRow, ProjectOption, ProjectRow, UnitChoices } from '@/lib/api'
 import { ADMIN, NOUR, renderStaff } from '@/test/renderStaff'
 import { API, MAIN_PROJECT } from '@/test/server'
 
@@ -292,5 +292,47 @@ describe('المشاريع', () => {
     await user.click(within(dialog).getByRole('button', { name: 'أكيد، شيله من الموقع' }))
     expect(await within(dialog).findByText('اتشال الموديل من الموقع.')).toBeInTheDocument()
     expect(within(dialog).getByText(/لسه مالوش موديل/)).toBeInTheDocument()
+  })
+
+  it('a project for sale takes its live 3D model: uploaded, shown back, replaced and removed (batch M3)', async () => {
+    let live: LiveModelRow | null = null
+    let posted = 0
+    const shown = { project: 'DALEEL', version: 1, updated_at: '2026-12-08T16:00:00Z', size_mb: 31.4, files: 74, buildings: ['A', 'B', 'Q'], units_placed: 190, units_total: 201, unknown_units: ['Z-999'], unknown_buildings: ['Q'] }
+    const { user } = renderStaff('/projects', {
+      as: ADMIN,
+      handlers: [
+        http.get(`${API}/staff/projects`, () => HttpResponse.json(board([row(), RIHANA]))),
+        http.get(`${API}/staff/projects/DALEEL/live-model`, () => HttpResponse.json(live)),
+        http.post(`${API}/staff/projects/DALEEL/live-model`, async ({ request }) => {
+          expect((await request.formData()).get('file')).toBeTruthy()
+          posted += 1
+          live = { ...shown, version: posted }
+          return HttpResponse.json(live, { status: 201 })
+        }),
+        http.post(`${API}/staff/projects/DALEEL/live-model/delete`, () => ((live = null), new HttpResponse(null, { status: 204 }))),
+      ],
+    })
+    await screen.findByText('ريحانة')
+    expect(screen.getAllByRole('button', { name: 'الموديل الحي (3D)' })).toHaveLength(1) // sale only
+    await user.click(screen.getByRole('button', { name: 'الموديل الحي (3D)' }))
+    const dialog = await screen.findByRole('dialog', { name: 'الموديل الحي لـ دليل (3D)' })
+    expect(await within(dialog).findByText(/لسه مالوش موديل حي/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'ارفع الموديل الحي' })).toBeDisabled()
+
+    await user.upload(within(dialog).getByLabelText('ملف الموديل الحي (ZIP)'), new File(['PK'], 'daleel_live.zip', { type: 'application/zip' }))
+    await user.click(within(dialog).getByRole('button', { name: 'ارفع الموديل الحي' }))
+    expect(await within(dialog).findByText('اترفع الموديل الحي. الموقع بيعرضه دلوقتي.')).toBeInTheDocument()
+    expect(dialog).toHaveTextContent('190 من 201 وحدة معروضة')
+    expect(dialog).toHaveTextContent('31.4 ميجا · 74 ملف')
+    expect(dialog).toHaveTextContent('Z-999')
+    expect(dialog).toHaveTextContent(/عماير في الموديل مش في المشروع.*Q/)
+
+    await user.upload(within(dialog).getByLabelText('ملف الموديل الحي (ZIP)'), new File(['PK'], 'daleel_live2.zip', { type: 'application/zip' }))
+    await user.click(within(dialog).getByRole('button', { name: 'بدّل الموديل الحي' }))
+    expect(await within(dialog).findByText('اتبدّل الموديل الحي (نسخة 2). الموقع بيعرضه دلوقتي.')).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'شيل الموديل الحي' }))
+    await user.click(within(dialog).getByRole('button', { name: 'أكيد، شيله من الموقع' }))
+    expect(await within(dialog).findByText('اتشال الموديل الحي من الموقع.')).toBeInTheDocument()
   })
 })

@@ -340,6 +340,19 @@ class CrmSettings(BaseModel):
     hot_lead_rule_version: str = "HL-2026-07"
 
 
+class LeadScoreSettings(BaseModel):
+    """The ML lead score (batch L1): who is likely to reserve or buy soon. It ranks leads for the sales team; the
+    hot-lead RULE above stays the company's commitment. The bands are a share of the active leads AND a floor on the
+    probability: the team gets about as many hot leads as it can call, and never a "hot" lead that is not."""
+    models_dir: str = "models/lead_score"                 # one folder per trained version (outside git)
+    horizon_days: int = Field(30, ge=7, le=90)            # "will reserve or buy within N days"
+    hot_share: float = Field(0.10, gt=0, lt=1)            # hot: the top 10% of active leads …
+    hot_min_probability: float = Field(0.15, gt=0, lt=1)  # … whose probability is at least 15%
+    warm_share: float = Field(0.30, gt=0, lt=1)           # warm: the next ones down to the top 30% …
+    warm_min_probability: float = Field(0.05, gt=0, lt=1) # … with at least 5%
+    active_days: int = Field(30, ge=7, le=365)            # a lead with no activity for longer is not scored
+
+
 class MediaSettings(BaseModel):
     """Unit photos and videos. The database keeps a storage KEY (unit_media.uri), never a full URL: moving to cloud
     storage later changes the store, not the data. Photos are resized once, when they are added."""
@@ -463,6 +476,7 @@ class Settings(BaseSettings):
     mcp: McpSettings = McpSettings()
     booking: BookingSettings = BookingSettings()
     crm: CrmSettings = CrmSettings()
+    lead_score: LeadScoreSettings = LeadScoreSettings()
     media: MediaSettings = MediaSettings()
     reco: RecoSettings = RecoSettings()
     voice: VoiceSettings = VoiceSettings()

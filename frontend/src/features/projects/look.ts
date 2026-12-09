@@ -10,6 +10,10 @@ export const STATUS: Record<UnitStatus, { label: string; plural: string; color: 
 
 export const STATUSES: UnitStatus[] = ['available', 'reserved', 'sold']
 
+/** On the live 3D model (and its legend): stronger colours that still read as a wash over a beige facade in sunlight;
+ * sold is a cool slate, apart from the warm walls. */
+export const MODEL_COLOR: Record<UnitStatus, string> = { available: '#46d17f', reserved: '#f3ab35', sold: '#4d5670' }
+
 /** 4180000 → "4.18 مليون". */
 export function millions(egp: number): string {
   return `${(egp / 1_000_000).toFixed(2).replace(/\.?0+$/, '')} مليون`

@@ -69,8 +69,8 @@ export function MasterplanDialog({ client, project, name, onClose }: { client: A
         <div className="mt-4 flex flex-wrap gap-4 rounded-2xl border border-line bg-ink/40 p-3">
           <img src={row.cover_url} alt="" className="aspect-video w-48 rounded-xl object-cover" />
           <dl className="grid flex-1 grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
-            <dt className="text-faint">الفريمات</dt>
-            <dd>{row.frames} (لفة كاملة)</dd>
+            <dt className="text-faint">{row.mode === 'views' ? 'الصور' : 'الفريمات'}</dt>
+            <dd>{row.mode === 'views' ? `${row.frames} صور ثابتة من فوق` : `${row.frames} (لفة كاملة)`}</dd>
             <dt className="text-faint">العماير</dt>
             <dd dir="ltr" className="text-end">
               {row.buildings.join(' · ')}
@@ -105,6 +105,9 @@ export function MasterplanDialog({ client, project, name, onClose }: { client: A
         <p className="mt-1">
           ملف <span dir="ltr">masterplan.json</span> (أماكن العماير والوحدات في كل فريم، بيطلع من برنامج الـ 3D) والفريمات مترقمة: <span dir="ltr">0001.jpg</span>،{' '}
           <span dir="ltr">0002.jpg</span>… أو زي ما Blender بيسميها <span dir="ltr">frame_0001.jpg</span>. كل الفريمات بنفس المقاس، من 12 لـ 240 فريم.
+        </p>
+        <p className="mt-1">
+          أو صور ثابتة للمشروع من فوق (زي VOOM): من 1 لـ 8 صور مترقمة <span dir="ltr">1.jpg</span>، <span dir="ltr">2.jpg</span>… بعرض لحد 8192 بكسل، و<span dir="ltr">masterplan.json</span> فيه حدود كل وحدة في كل صورة. السكريبت <span dir="ltr">pack_views.py</span> بيجهّز الـ ZIP ده من الريندرات، والموقع بيقطّع كل صورة لمربعات علشان تفضل حادة في أي زوم.
         </p>
         <p className="mt-1">حالة كل وحدة وسعرها مش في الملف: الموقع بياخدهم من السيستم على طول.</p>
       </details>

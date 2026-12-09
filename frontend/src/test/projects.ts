@@ -81,6 +81,7 @@ export const CARD: ProjectCard = {
   ],
   cover_url: '/media/masterplan/lg1.webp',
   has_model: true,
+  has_live: false,
   turn: MODEL.frames,
 }
 
@@ -92,4 +93,5 @@ export const PAGE: ProjectPage = {
   ],
   units: UNITS,
   model: MODEL,
+  live: null,
 }

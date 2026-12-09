@@ -98,10 +98,10 @@ function Card({ card, style, wide }: { card: ProjectCard; style?: React.CSSPrope
           </div>
         )}
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-ink/80 via-transparent to-transparent" />
-        {card.has_model && (
+        {(card.has_model || card.has_live) && (
           <span className="absolute start-4 top-4 flex items-center gap-1.5 rounded-full border border-cream/20 bg-ink/65 px-3 py-1 text-[12.5px] backdrop-blur-md">
             <Icon name="cube" size={15} className="text-bronze" />
-            موديل 3D
+            {card.has_live ? 'موديل 3D حي' : 'موديل 3D'}
           </span>
         )}
         {card.has_model && (
@@ -154,7 +154,7 @@ function Card({ card, style, wide }: { card: ProjectCard; style?: React.CSSPrope
             {last.length > 0 && <p className="mt-0.5 text-[12px] text-faint">الاستلام من {monthYear(last[0]!)}</p>}
           </div>
           <span className="flex h-11 items-center gap-2 rounded-xl bg-linear-to-b from-bronze to-bronze-deep px-5 text-[14.5px] font-semibold text-on-bronze group-hover:brightness-110">
-            {card.has_model ? 'استكشف المشروع 3D' : 'شوف المشروع'}
+            {card.has_model || card.has_live ? 'استكشف المشروع 3D' : 'شوف المشروع'}
             <Icon name="chevronEnd" size={16} />
           </span>
         </div>

@@ -55,3 +55,5 @@ backend/scripts/apply_batch_*.py
 .DS_Store
 Thumbs.db
 .idea/
+
+backend/models/
