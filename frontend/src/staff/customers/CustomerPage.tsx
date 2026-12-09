@@ -26,6 +26,7 @@ import { Badge, Box } from '../requests/bits'
 import { ReminderDialog } from '../reminders/ReminderDialog'
 import { announce } from '../reminders/events'
 import { ReminderItem } from '../reminders/ReminderItem'
+import { ScoreBox } from '../leads/ScoreBox'
 import { useStaffSession } from '../useStaffSession'
 import { BookDialog, ChatDialog, StageDialog } from './dialogs'
 import { EraseDialog } from './EraseDialog'
@@ -268,6 +269,7 @@ export function CustomerPage() {
         </div>
 
         <aside className="flex flex-col gap-4">
+          <ScoreBox customerId={c.id} name={c.full_name} />
           <Box title="بيدوّر على">
             {c.wants.length ? (
               <ul className="flex flex-wrap gap-1.5 text-[13px]">

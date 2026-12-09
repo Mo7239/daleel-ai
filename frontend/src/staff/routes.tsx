@@ -9,6 +9,8 @@ import { DocsPage } from './docs/DocsPage'
 import { FirstPasswordPage } from './FirstPasswordPage'
 import { HomePage } from './HomePage'
 import { InsightsPage } from './insights/InsightsPage'
+import { LeadsPage } from './leads/LeadsPage'
+import { ModelPage } from './leads/ModelPage'
 import { LoginPage } from './LoginPage'
 import { PasswordPage } from './PasswordPage'
 import { LayoutsPage } from './projects/LayoutsPage'
@@ -50,6 +52,8 @@ export const staffRoutes: RouteObject[] = [
       { path: '/offers/new', element: <NewOfferPage /> },
       { path: '/team', element: <TeamPage /> },
       { path: '/insights', element: <InsightsPage /> },
+      { path: '/leads', element: <LeadsPage /> }, // الأقرب للشراء (batch L3): the whole team
+      { path: '/lead-model', element: <ModelPage /> }, // موديل التقييم: admins
       { path: '/performance', element: <PerformancePage /> },
       { path: '/projects', element: <ProjectsPage /> },
       { path: '/projects/:code/layouts', element: <LayoutsPage /> }, // نماذج الوحدات (batch T3): the whole team

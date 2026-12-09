@@ -351,6 +351,7 @@ class LeadScoreSettings(BaseModel):
     warm_share: float = Field(0.30, gt=0, lt=1)           # warm: the next ones down to the top 30% …
     warm_min_probability: float = Field(0.05, gt=0, lt=1) # … with at least 5%
     active_days: int = Field(30, ge=7, le=365)            # a lead with no activity for longer is not scored
+    every_minutes: int = Field(60, ge=0, le=1440)         # the API scores the active leads this often (0: never)
 
 
 class MediaSettings(BaseModel):

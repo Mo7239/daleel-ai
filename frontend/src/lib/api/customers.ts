@@ -1,6 +1,7 @@
 // The team dashboard's "العملاء" (/api/v1/staff/customers). Shapes mirror backend services/customers_desk.py.
 import type { Availability, BookingReply } from './bookings'
 import type { ApiClient } from './client'
+import type { LeadBand } from './leadScore'
 import type { Reminder } from './reminders'
 import type { Assignee, ChatLine } from './requests'
 
@@ -35,6 +36,8 @@ export type CustomerRow = {
   no_show: number
   open_requests: number
   next_reminder_ar: string | null
+  score?: number | null // the ML lead score's latest probability (0–1, batch L3), and its band
+  band?: LeadBand | null
 }
 
 export type CustomersPage = { rows: CustomerRow[]; total: number; page: number; pages: number }

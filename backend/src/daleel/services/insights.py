@@ -37,7 +37,9 @@ from daleel.db.models import (
     InteractionEvent,
     Lead,
     LeadPreference,
+    LeadScore,
     Message,
+    ModelVersion,
     Offer,
     OfferRecipient,
     PriceList,
@@ -61,6 +63,7 @@ from daleel.domain.enums import (
     InteractionKind,
     Market,
     MessageRole,
+    ModelKind,
     PreferenceField,
     PreferenceStatus,
     PriceRequestStatus,
@@ -210,9 +213,10 @@ class StaleUnit(BaseModel):
 class HotCustomer(BaseModel):
     customer_id: uuid.UUID
     name: str
-    score: float
-    signals_ar: list[str]
+    score: float                        # the rules' points, or the model's probability × 100
+    signals_ar: list[str]               # the rules' signals, or the model's reasons (from its SHAP values)
     last_seen: datetime | None
+    probability: float | None = None    # from the ML lead score (batch L3)
 
 
 class Funnel(BaseModel):
@@ -251,6 +255,7 @@ class CustomersOut(BaseModel):
     top_units: list[UnitInterest]
     cold_units: list[UnitInterest]
     hot: list[HotCustomer]
+    hot_source: Literal["model", "rules"] = "rules"   # the ML lead score once it has scored, else clear signals
 
 
 class AgentOut(BaseModel):
@@ -597,13 +602,17 @@ class InsightsDesk:
         top_units = [i for i in sorted(interest, key=lambda i: -i.score) if i.score > 0][:TOP]
         cold_units = sorted((i for i in interest if i.status is UnitStatus.AVAILABLE),
                             key=lambda i: (i.score, i.code))[:TOP]
-        hot = self._hot(events, favorites, upcoming, lead_customer, lead_timeline, msgs, convs, name_of,
-                        guests, w.since)
+        hot_source: Literal["model", "rules"] = "rules"
+        if (scored := await self._model_hot(set(name_of) - guests, name_of)):
+            hot, hot_source = scored, "model"
+        else:
+            hot = self._hot(events, favorites, upcoming, lead_customer, lead_timeline, msgs, convs, name_of,
+                            guests, w.since)
         customers_out = CustomersOut(
             funnel=funnel, daily_new=[DayPoint(day=d, values={"new": new_day.get(d, 0)}) for d in w.days],
             channels=[Slice(key=k, label_ar=CHANNEL_AR.get(k, k), count=n) for k, n in channels.most_common()],
             demand_types=demand_types, demand_budgets=demand_budgets, filters=filters, top_units=top_units,
-            cold_units=cold_units, hot=hot)
+            cold_units=cold_units, hot=hot, hot_source=hot_source)
 
         # ---------------------------------------------------------------- Daleel
         conv_now = [cv for cv in convs if in_now(cv[3])]
@@ -701,6 +710,34 @@ class InsightsDesk:
                            agent=agent, team=team)
 
     # ============================================================ hot customers
+    async def _model_hot(self, allowed: set[uuid.UUID], name_of: dict[uuid.UUID, str]) -> list[HotCustomer]:
+        """The ML lead score's likeliest customers (their latest score from the active version, scored in the last
+        two days), with the model's reasons. Empty: no active version has scored (then the rules decide)."""
+        since = self._clock.now_utc() - timedelta(days=2)
+        async with self._db.session() as s:
+            active = await s.scalar(select(ModelVersion.id).where(ModelVersion.kind == ModelKind.LEAD_SCORE,
+                                                                  ModelVersion.is_active.is_(True)))
+            if active is None:
+                return []
+            latest = (select(LeadScore.lead_id, func.max(LeadScore.scored_at).label("at"))
+                      .where(LeadScore.scored_at >= since).group_by(LeadScore.lead_id).subquery())
+            rows = (await s.execute(
+                select(Lead.customer_id, LeadScore.probability, LeadScore.explanation, LeadScore.scored_at)
+                .join(latest, (latest.c.lead_id == LeadScore.lead_id) & (latest.c.at == LeadScore.scored_at))
+                .join(Lead, Lead.id == LeadScore.lead_id)
+                .where(LeadScore.model_version_id == active)
+                .order_by(LeadScore.probability.desc()))).all()
+        out: list[HotCustomer] = []
+        for customer, p, expl, at in rows:
+            if customer not in allowed or any(h.customer_id == customer for h in out):
+                continue
+            out.append(HotCustomer(customer_id=customer, name=name_of[customer], score=round(float(p) * 100, 1),
+                                   signals_ar=list((expl or {}).get("for", []))[:4], last_seen=at,
+                                   probability=float(p)))
+            if len(out) == TOP:
+                break
+        return out
+
     @staticmethod
     def _hot(events: Rows, favorites: Rows, upcoming: set[uuid.UUID], lead_customer: dict[uuid.UUID, uuid.UUID],
              lead_timeline: dict[uuid.UUID, float], msgs: Rows, convs: Rows, name_of: dict[uuid.UUID, str],

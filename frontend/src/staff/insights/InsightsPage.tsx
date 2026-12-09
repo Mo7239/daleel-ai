@@ -16,6 +16,7 @@ import { cx } from '@/lib/cx'
 
 import { useStaffSession } from '../useStaffSession'
 import { Bars, CountUp, DataTable, DayChart, DayTable, Empty, Legend, Meter, PairBars, Panel, Segmented, Spark, type Series } from './charts'
+import { pct as chance } from '../leads/format'
 import { COLOR, fmtMoney, fmtNum } from './numbers'
 
 const REFRESH_MS = 60_000 // the page asks again every minute while it is open (and visible)
@@ -402,7 +403,22 @@ function Demand({ d }: { d: Insights }) {
         <Bars labelWidth="42%" rows={c.top_units.map((u) => ({ key: u.code, label: u.label_ar, sub: STATUS_AR[u.status], value: u.score, shown: `${u.views} · ${u.favorites} · ${u.asks}` }))} empty="محدش فتح وحدات في الفترة دي." />
         {c.top_units.length > 0 && <p className="mt-3 text-[11.5px] text-faint">الأرقام: مشاهدات · مفضلة · سألوا دليل</p>}
       </Panel>
-      <Panel className="lg:col-span-7" title="أسخن العملاء دلوقتي" note="من إشارات واضحة: معاينة جاية، رجوع لنفس الوحدة، مفضلة، أسئلة لدليل، ناوي يشتري قريب">
+      <Panel
+        className="lg:col-span-7"
+        title="أسخن العملاء دلوقتي"
+        note={
+          c.hot_source === 'model' ? (
+            <>
+              من موديل التقييم: احتمال يحجز أو يشتري خلال 30 يوم، وأسبابه.{' '}
+              <Link to="/leads" className="text-bronze hover:underline">
+                الأقرب للشراء
+              </Link>
+            </>
+          ) : (
+            'من إشارات واضحة: معاينة جاية، رجوع لنفس الوحدة، مفضلة، أسئلة لدليل، ناوي يشتري قريب'
+          )
+        }
+      >
         {c.hot.length ? (
           <ol className="flex flex-col divide-y divide-line/60">
             {c.hot.map((h, i) => (
@@ -420,8 +436,11 @@ function Demand({ d }: { d: Insights }) {
                     ))}
                   </p>
                 </div>
-                <span className="w-16 shrink-0 pt-1.5">
-                  <Meter value={h.score} max={c.hot[0]?.score ?? h.score} />
+                <span className="flex w-16 shrink-0 flex-col items-end gap-1 pt-0.5">
+                  {h.probability != null && <span className="tabular text-[13px] font-semibold">{chance(h.probability)}</span>}
+                  <span className="w-full">
+                    <Meter value={h.score} max={c.hot[0]?.score ?? h.score} />
+                  </span>
                 </span>
               </li>
             ))}

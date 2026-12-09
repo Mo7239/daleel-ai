@@ -111,10 +111,15 @@ def test_reasons_are_arabic_and_about_what_they_did() -> None:
     contrib[FEATURES.index("asked_plans_30")] = 0.5
     contrib[FEATURES.index("viewings_upcoming")] = 0.4
     contrib[FEATURES.index("investor")] = -0.6                     # NaN: never a reason
-    contrib[FEATURES.index("filters_30")] = -0.2                   # 0 filters: a "lowers" text exists, said as is
+    contrib[FEATURES.index("filters_30")] = -0.2                   # she used no filters: "still filtering" is untrue
+    contrib[FEATURES.index("shares_30")] = 0.7                     # she shared nothing: "shared units" is untrue
+    contrib[FEATURES.index("days_since_signup")] = -0.3            # 20 days: "joined long ago" is untrue
+    contrib[FEATURES.index("viewings_booked")] = 0.2
     up, down = reasons(row, contrib)
     assert up == ["رجع لنفس الوحدة 3 مرات في أسبوعين", "سأل عن خطط السداد", "عنده معاينة جاية"]
-    assert down == ["لسه بيدوّر بالفلاتر"]
+    assert down == []
+    contrib[FEATURES.index("top_unit_views_14")] = 0.1
+    assert reasons(row, contrib)[0] == ["سأل عن خطط السداد", "عنده معاينة جاية", "حجز معاينة"]
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")

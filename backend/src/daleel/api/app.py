@@ -35,6 +35,7 @@ from daleel.api.routes import (
     docs_desk,
     health,
     insights,
+    lead_score,
     masterplan,
     me,
     offers_desk,
@@ -52,6 +53,7 @@ from daleel.api.routes import (
 )
 from daleel.core.config import Environment, Settings, get_settings
 from daleel.core.logging import configure_logging, get_logger
+from daleel.services.lead_score import LeadScoreRunner
 from daleel.services.media import LocalMediaStore
 
 log = get_logger(__name__)
@@ -75,6 +77,9 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         app.state.container = built
         async with AsyncExitStack() as stack:                   # closed in reverse: chat, agent, then the container
             stack.push_async_callback(built.close)
+            scorer = LeadScoreRunner(built.lead_score, settings.lead_score.every_minutes)   # the hourly lead score
+            scorer.start()
+            stack.push_async_callback(scorer.stop)
             app.state.chat = await _start_chat(stack, settings, built)
             log.info("api_started", env=settings.app.env.value, chat=app.state.chat is not None)
             yield
@@ -96,7 +101,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                    viewings_board.router, customers_desk.customers, customers_desk.reminders,
                    units_desk.router, prices_desk.router, offers_desk.router, offers_desk.public, docs_desk.router,
                    support.customer, support.staff, projects.router, tours.staff, tours.public,
-                   masterplan.public, masterplan.staff, insights.router):
+                   masterplan.public, masterplan.staff, insights.router,
+                   lead_score.router):
         app.include_router(router, prefix=API_PREFIX)
     media_dir = LocalMediaStore(settings.media).ensure_root()
     app.mount(settings.media.public_path, MediaFiles(directory=media_dir), name="media")

@@ -10,6 +10,7 @@ import { customersApi, isApiError, STAGE_AR, STAGES, type CustomerRow, type Cust
 import { cx } from '@/lib/cx'
 
 import { Badge } from '../requests/bits'
+import { BandChip } from '../leads/bits'
 import { useStaffSession } from '../useStaffSession'
 
 const VIEWS: { key: CustomerView; label: string }[] = [
@@ -147,6 +148,7 @@ function Row({ row: r, back }: { row: CustomerRow; back: string }) {
               {r.phone}
             </bdi>
           )}
+          {r.band && r.score != null && <BandChip band={r.band} probability={r.score} />}
           {r.hot && <Badge tone="warn">مهتم جدًا</Badge>}
           {r.hot && r.hot_why && <span className="text-warn/80">{r.hot_why}</span>}
           {r.open_requests > 0 && <Badge tone="bronze">{r.open_requests === 1 ? 'طلب مفتوح' : `${r.open_requests} طلبات مفتوحة`}</Badge>}

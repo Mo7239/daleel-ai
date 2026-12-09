@@ -25,7 +25,8 @@ export type Progress = { key: string; label_ar: string; total: number; taken: nu
 export type DemandRow = { key: string; label_ar: string; demand: number; supply: number }
 export type UnitInterest = { code: string; label_ar: string; status: UnitStatus; views: number; favorites: number; asks: number; score: number }
 export type StaleUnit = { code: string; label_ar: string; days_listed: number; views: number }
-export type HotCustomer = { customer_id: string; name: string; score: number; signals_ar: string[]; last_seen: string | null }
+// from the ML lead score when it has scored (`probability`, the model's reasons), else from clear signals
+export type HotCustomer = { customer_id: string; name: string; score: number; signals_ar: string[]; last_seen: string | null; probability?: number | null }
 
 export type Insights = {
   period: InsightsPeriod
@@ -64,6 +65,7 @@ export type Insights = {
     top_units: UnitInterest[]
     cold_units: UnitInterest[]
     hot: HotCustomer[]
+    hot_source?: 'model' | 'rules'
   }
   agent: {
     daily: DayPoint[] // conversations · messages

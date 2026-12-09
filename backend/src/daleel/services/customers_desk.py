@@ -37,6 +37,7 @@ from daleel.db.models import (
     Favorite,
     HandoffTicket,
     Lead,
+    LeadScore,
     Message,
     Reminder,
     Staff,
@@ -50,6 +51,7 @@ from daleel.domain.enums import (
     ActorType,
     BookingStatus,
     HandoffReason,
+    LeadBand,
     LeadStage,
     MessageRole,
     PreferenceField,
@@ -89,6 +91,8 @@ class CustomerRow(BaseModel):
     no_show: int
     open_requests: int
     next_reminder_ar: str | None          # the earliest open reminder about them (anyone's)
+    score: float | None = None            # the ML lead score's latest probability (batch L3), and its band
+    band: LeadBand | None = None
 
 
 class CustomersOut(BaseModel):
@@ -209,6 +213,7 @@ class CustomersDesk:
             open_requests = await self._open_requests(s, lead_ids)
             hot = await self._hot(s, lead_ids)
             next_due = await self._next_reminders(s, lead_ids)
+            scores = await self._scores(s, lead_ids)
         tz = self._clock.tz
         out = []
         for c, lead, owner, at in rows:
@@ -220,7 +225,8 @@ class CustomersDesk:
                 owner=owner,
                 last_ar=when_label(at.astimezone(tz)), viewings=total_v, attended=attended, no_show=no_show,
                 open_requests=open_requests.get(lid, 0),
-                next_reminder_ar=when_label(next_due[lid].astimezone(tz)) if lid in next_due else None))
+                next_reminder_ar=when_label(next_due[lid].astimezone(tz)) if lid in next_due else None,
+                score=scores[lid][0] if lid in scores else None, band=scores[lid][1] if lid in scores else None))
         return CustomersOut(rows=out, total=total, page=page, pages=max(1, -(-total // PAGE_SIZE)))
 
     def _filter(self, stmt: Select[*tuple[Any, ...]], me: Principal, q: str, view: View, stage: LeadStage | None,
@@ -412,6 +418,18 @@ class CustomersDesk:
                                .where(HandoffTicket.lead_id.in_(lead_ids),
                                       HandoffTicket.reason == HandoffReason.HOT_LEAD, HandoffTicket.status.in_(OPEN)))
         return {lead_id: summary.split(": ", 1)[-1] for lead_id, summary in rows.all()}
+
+    @staticmethod
+    async def _scores(s: AsyncSession, lead_ids: list[uuid.UUID]) -> dict[uuid.UUID | None, tuple[float, LeadBand]]:
+        """Each lead's latest ML lead score (probability, band), if it has been scored."""
+        if not lead_ids:
+            return {}
+        latest = (select(LeadScore.lead_id, func.max(LeadScore.scored_at).label("at"))
+                  .where(LeadScore.lead_id.in_(lead_ids)).group_by(LeadScore.lead_id).subquery())
+        rows = (await s.execute(select(LeadScore.lead_id, LeadScore.probability, LeadScore.band)
+                                .join(latest, (latest.c.lead_id == LeadScore.lead_id)
+                                      & (latest.c.at == LeadScore.scored_at)))).all()
+        return {lead: (float(p), band) for lead, p, band in rows}
 
     @staticmethod
     async def _next_reminders(s: AsyncSession, lead_ids: list[uuid.UUID]) -> dict[uuid.UUID | None, datetime]:

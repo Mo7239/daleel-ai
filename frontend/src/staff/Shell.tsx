@@ -27,12 +27,14 @@ const WORK: Item[] = [
   { to: '/viewings', label: 'المعاينات', icon: 'calendar' },
   { to: '/reminders', label: 'تذكيراتي', icon: 'bell' },
   { to: '/customers', label: 'العملاء', icon: 'users' },
+  { to: '/leads', label: 'الأقرب للشراء', icon: 'target' },
   { to: '/units', label: 'الوحدات', icon: 'building' },
   { to: '/prices', label: 'الأسعار', icon: 'tag' },
   { to: '/offers', label: 'العروض', icon: 'megaphone' },
 ]
 const ADMIN: Item[] = [
   { to: '/insights', label: 'المؤشرات', icon: 'pulse' },
+  { to: '/lead-model', label: 'موديل التقييم', icon: 'model' },
   { to: '/projects', label: 'المشاريع', icon: 'folder' },
   { to: '/team', label: 'الموظفين', icon: 'users' },
   { to: '/performance', label: 'أداء الفريق', icon: 'chart' },

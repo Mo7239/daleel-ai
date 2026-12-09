@@ -36,6 +36,7 @@ from daleel.services.favorites import FavoritesService
 from daleel.services.guests import GuestPasses
 from daleel.services.hot_lead import HotLeadEvaluator
 from daleel.services.insights import InsightsDesk
+from daleel.services.lead_score import LeadScoreDesk
 from daleel.services.leads import ProjectDirectory
 from daleel.services.live_model import LiveModelDesk
 from daleel.services.masterplan import MasterplanDesk
@@ -108,6 +109,7 @@ class Container:
     masterplan: MasterplanDesk             # "المشاريع" on the site + each project's 3D model (batch M1)
     live: LiveModelDesk                    # each project's live 3D model (batch M3)
     insights: InsightsDesk                 # the admin's "المؤشرات" (batch D1)
+    lead_score: LeadScoreDesk              # the ML lead score: versions, scoring, why (batch L2)
 
     async def close(self) -> None:
         await self.http.aclose()
@@ -183,7 +185,7 @@ def build_container(settings: Settings, *, db: Database | None = None, redis: Re
                                  namespace=f"{namespace}:support"),
                      projects_desk, PlaceDesk(db, clock), TourDesk(db, clock, media),
                      MasterplanDesk(db, clock, media, pricing, live), live,
-                     InsightsDesk(db, clock, pricing))
+                     InsightsDesk(db, clock, pricing), LeadScoreDesk(db, clock, settings.lead_score, redis))
 
 
 def _senders(settings: Settings, http: httpx.AsyncClient) -> dict[ContactKind, ContactSender]:

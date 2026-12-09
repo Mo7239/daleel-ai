@@ -83,6 +83,14 @@ class Scored:
     contributions: dict[str, float]          # the biggest ones, by feature (raw units), for the record
 
 
+@dataclass(frozen=True)
+class Explanation:
+    bias: float                              # the average lead's log-odds (SHAP's base value)
+    contributions: np.ndarray                # one per feature, in FEATURES order
+    raw: float                               # the trees' probability
+    probability: float                       # after calibration
+
+
 class LeadScoreModel:
     def __init__(self, booster: lgb.Booster, calibrator: Calibrator, meta: dict[str, Any]) -> None:
         self.booster = booster
@@ -120,6 +128,16 @@ class LeadScoreModel:
 
     def probability(self, X: np.ndarray) -> np.ndarray:
         return self.calibrator(self.raw(X))
+
+    def explain(self, x: np.ndarray) -> Explanation:
+        """One lead's SHAP values: what every feature added to (or took from) its score, in the trees' log-odds.
+        bias + the sum of the contributions = the trees' raw log-odds; the calibration then makes it a probability."""
+        row = x.reshape(1, -1)
+        contrib = np.asarray(self.booster.predict(row, pred_contrib=True,
+                                                  num_iteration=self.booster.best_iteration or None))[0]
+        raw = float(self.raw(row)[0])
+        return Explanation(bias=float(contrib[-1]), contributions=contrib[:-1].astype(np.float64), raw=raw,
+                           probability=float(self.calibrator(np.array([raw]))[0]))
 
     def score(self, X: np.ndarray, top: int = 3) -> list[Scored]:
         """Score leads that are ranked together (all active leads at one moment): probabilities, bands, reasons."""
