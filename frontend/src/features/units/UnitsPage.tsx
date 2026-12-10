@@ -54,7 +54,7 @@ export function UnitsPage({ market = 'sale' }: { market?: PageMarket }) {
   const api = useMemo(() => unitsApi(auth.client), [auth.client]) // the session's client (public endpoints here)
   const [params, setParams] = useSearchParams()
   const signedIn = status === 'signed-in'
-  const defaultSort = signedIn && market === 'sale' ? SIGNED_IN_SORT : DEFAULT_SORT
+  const defaultSort = signedIn ? SIGNED_IN_SORT : DEFAULT_SORT // every market's page orders for a customer (R3)
   const query = parseQuery(params, defaultSort)
   // the list reloads exactly when this text changes; nothing is asked before we know who is looking
   const apiKey = status === 'loading' ? null : toApiParams(query, market).toString()

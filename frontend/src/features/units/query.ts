@@ -30,10 +30,11 @@ export const SORTS: Record<UnitSort, string> = {
 export const DEFAULT_SORT: UnitSort = 'price_asc'
 export const SIGNED_IN_SORT: UnitSort = 'for_you'
 
-/** The sorts this person may pick on this page (a visitor, and the rent page, have no "الأنسب ليك"). */
+/** The sorts this person may pick on this page (a visitor has no "الأنسب ليك"; every market's page has it since
+ *  batch R3). */
 export function sortsFor(signedIn: boolean, market: UnitMarket = 'sale'): [UnitSort, string][] {
   return (Object.entries(SORTS) as [UnitSort, string][])
-    .filter(([value]) => (signedIn && market === 'sale') || value !== 'for_you')
+    .filter(([value]) => signedIn || value !== 'for_you')
     .map(([value, label]) => [value, market !== 'sale' && value === 'delivery_asc' ? 'المتاحة الأول' : label])
 }
 

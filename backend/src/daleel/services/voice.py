@@ -175,14 +175,14 @@ def _rms(pcm: bytes) -> float:
 _LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 _MARKS = re.compile(r"[*_`#>|~]+")
 _BULLET = re.compile(r"^\s*(?:[-•]|\d+[.)])\s+", re.MULTILINE)
-_CODE = re.compile(r"\b([A-Z])-(\d{2,4})\b")
+_CODE = re.compile(r"(?<![A-Za-z])([A-Z]{1,3})-(\d{2,4})(?!\d)")   # B-418, RR-001, "وMG-003" (Arabic و glued on)
 _END = ".؟?!،:"
 
 
 def speakable(text: str, max_chars: int) -> str:
     """Input: a reply as the chat shows it (markdown). Output: the words to say — no markdown, one line per thought
-    joined with pauses, a unit code read as letter + number ("B-418" → "B 418"), a long figure laid out in parts
-    ("4,200,000" → "4 مليون و200 ألف"), cut after the last full sentence before max_chars."""
+    joined with pauses, a unit code read as letters + number ("B-418" → "B 418", "RR-001" → "RR 001"), a long
+    figure laid out in parts ("4,200,000" → "4 مليون و200 ألف"), cut after the last full sentence before max_chars."""
     text = _LINK.sub(r"\1", text)
     text = _BULLET.sub("", text)
     text = _MARKS.sub("", text)

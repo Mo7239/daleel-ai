@@ -451,6 +451,8 @@ class RecoSettings(BaseModel):
     budget_slack: float = Field(0.05, ge=0, le=0.5)    # up to 5% over budget: lower, not removed
     row_size: int = Field(10, ge=3, le=30)             # cards per home row
     cache_s: int = Field(300, ge=0, le=3600)           # the shared numbers (popularity, co-occurrence) are reused
+    market_half_life_days: float = Field(7, gt=0, le=90)   # which market they're after fades faster than their taste
+    market_min_share: float = Field(0.20, gt=0, le=1)      # a market with this share of their attention is shown
 
 
 class Settings(BaseSettings):

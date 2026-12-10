@@ -36,6 +36,7 @@ from daleel.services.leads import ProjectDirectory
 from daleel.services.listings import ListingService
 from daleel.services.pricing import PricingService
 from daleel.services.project_knowledge import ProjectKnowledge
+from daleel.services.search_trail import SearchTrail
 from daleel.services.tickets import TicketDesk
 
 log = get_logger(__name__)
@@ -53,7 +54,8 @@ def build(server: McpServer, settings: Settings, db: Database, qdrant: QdrantCli
             return build_pricing_server(pricing, auth=auth)
         case McpServer.CATALOG:
             catalog = CatalogService(db, pricing, projects)
-            return build_catalog_server(catalog, ListingService(db, pricing, catalog), InsideDesk(db), auth=auth)
+            return build_catalog_server(catalog, ListingService(db, pricing, catalog), InsideDesk(db), auth=auth,
+                                        trail=SearchTrail(db, clock))
         case McpServer.BOOKING:
             return build_booking_server(BookingService(db, clock, settings.booking, hot_leads=hot_leads), auth=auth)
         case McpServer.CRM:

@@ -33,6 +33,7 @@ from daleel.mcp_servers.types import READ_ONLY, UnitCode
 from daleel.services.catalog import MAX_COMPARE, CatalogService
 from daleel.services.flat_inside import InsideDesk, UnitInside, UnitRoute
 from daleel.services.listings import ListingService
+from daleel.services.search_trail import SearchTrail
 
 _PRICE_RULE = ("Only state price_egp when price_status is 'ok'. For any other status say nothing about that unit's "
                "price (use get_unit_price for the exact instruction).")
@@ -187,7 +188,15 @@ def _route_instruction(r: UnitRoute) -> str:
 
 
 def build_catalog_server(catalog: CatalogService, listings: ListingService, inside: InsideDesk, *,
-                         auth: AuthProvider | None = None, caller: Callable[[], Caller] = current_caller) -> FastMCP:
+                         auth: AuthProvider | None = None, caller: Callable[[], Caller] = current_caller,
+                         trail: SearchTrail | None = None) -> FastMCP:
+    """`trail` (batch R4): each search also notes, for the recommender, which market the customer asked for — the
+    model sees nothing of it (same tools, same results)."""
+
+    async def note(market: Market, tool: str) -> None:
+        if trail is not None:
+            await trail.searched(caller().customer_id, market, tool)
+
     mcp = FastMCP(
         name="daleel-catalog",
         instructions="Find, describe and compare AVAILABLE flats to buy, flats to rent and plots of land; the "
@@ -203,6 +212,7 @@ def build_catalog_server(catalog: CatalogService, listings: ListingService, insi
         empty. Returns the best few per project for THIS customer (their project or governorate choice and
         rejections are applied). Flats to rent: search_rentals. Land: search_lands."""
         result = await catalog.search(filters, caller().customer_id)
+        await note(Market.SALE, "search_units")
         return SearchUnitsResult(result=result, instruction=_search_instruction(result))
 
     @mcp.tool(annotations=READ_ONLY)
@@ -210,6 +220,7 @@ def build_catalog_server(catalog: CatalogService, listings: ListingService, insi
         """Search AVAILABLE flats FOR RENT (إيجار): monthly rent, furnishing, the shortest contract. Fill only what
         the customer stated. Returns the best few per project for THIS customer, each with its project and place."""
         result = await listings.search_rentals(filters, caller().customer_id)
+        await note(Market.RENT, "search_rentals")
         return SearchRentalsResult(result=result, instruction=_listing_instruction(result, _RENT_RULE))
 
     @mcp.tool(annotations=READ_ONLY)
@@ -217,6 +228,7 @@ def build_catalog_server(catalog: CatalogService, listings: ListingService, insi
         """Search AVAILABLE plots of LAND (أراضي): area, use, utilities, total price. Fill only what the customer
         stated. Returns the best few per project for THIS customer, each with its project and place."""
         result = await listings.search_lands(filters, caller().customer_id)
+        await note(Market.LAND, "search_lands")
         return SearchLandsResult(result=result, instruction=_listing_instruction(result, _LAND_RULE))
 
     @mcp.tool(annotations=READ_ONLY)

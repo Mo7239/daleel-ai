@@ -11,8 +11,9 @@ import type { RecommendedCard, Surface } from '@/lib/api'
 
 import { UnitCard, UnitCardSkeleton } from './UnitCard'
 
-/** Input: the row's title, its cards, where it is (for the events), and an optional "شوف الكل" link. */
-export function CardsRow({ id, title, note, cards, surface, more }: { id: string; title: string; note?: string; cards: RecommendedCard[]; surface: Surface; more?: { to: string; label?: string } }) {
+/** Input: the row's title (and a small badge beside it: the market, when the page shows more than one), its cards,
+ *  where it is (for the events), and an optional "شوف الكل" link. */
+export function CardsRow({ id, title, badge, note, cards, surface, more }: { id: string; title: string; badge?: string; note?: string; cards: RecommendedCard[]; surface: Surface; more?: { to: string; label?: string } }) {
   const scroller = useRef<HTMLDivElement>(null)
   // RTL: the row's end is on the left, so "the next cards" scroll to a smaller (negative) x
   const move = (towardEnd: boolean) => {
@@ -24,9 +25,12 @@ export function CardsRow({ id, title, note, cards, surface, more }: { id: string
     <section aria-labelledby={id}>
       <div className="mb-4 flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h2 id={id} className="font-kufi text-[21px] font-bold sm:text-[23px]">
-            {title}
-          </h2>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h2 id={id} className="font-kufi text-[21px] font-bold sm:text-[23px]">
+              {title}
+            </h2>
+            {badge && <span className="rounded-full border border-bronze/35 bg-bronze/10 px-2.5 py-0.5 text-[12px] font-medium text-bronze">{badge}</span>}
+          </div>
           {note && <p className="mt-1 text-[13.5px] text-muted">{note}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">

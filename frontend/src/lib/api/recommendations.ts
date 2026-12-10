@@ -12,10 +12,15 @@ export type RecommendedCard = {
   score: number // 0..100 (sent back with the events; never shown)
 }
 
-/** The rows the API can send, in its order. A row with fewer than two units is left out by the API. */
-export type HomeRowKey = 'for_you' | 'continue' | 'similar' | 'budget' | 'ready' | 'popular'
+/** What a row is (batch R3: a market's own rows share these kinds). A row with fewer than two units is left out. */
+export type HomeRowKind = 'for_you' | 'continue' | 'similar' | 'budget' | 'ready' | 'available' | 'popular'
 
-export type HomeRow = { key: HomeRowKey; title_ar: string; cards: RecommendedCard[] }
+/** The markets the home page can show: flats to buy, flats for rent, plots. */
+export type HomeMarket = 'sale' | 'rent' | 'land'
+
+/** One row. `key` is unique on the page ("for_you", "for_you_rent", "available_land"); `market` is null for
+ *  "كمّل من حيث وقفت" (any market). */
+export type HomeRow = { key: string; kind: HomeRowKind; market: HomeMarket | null; title_ar: string; cards: RecommendedCard[] }
 
 /** Output: GET /recommendations/home. personalized = false for a visitor (the shared rows only). */
 export type HomeFeed = { personalized: boolean; rows: HomeRow[] }
@@ -26,8 +31,9 @@ export type SimilarUnits = { cards: RecommendedCard[] }
 /** What the page records. Views (a unit page opened) and hearts are recorded by the API itself. */
 export type EventKind = 'impression' | 'click' | 'dwell' | 'filter' | 'share' | 'ask_daleel'
 
-/** Where on the site: "home:for_you", "units", "similar", "unit" (lower-case letters, one optional ":"). */
-export type Surface = `home:${HomeRowKey}` | 'units' | 'similar' | 'unit'
+/** Where on the site: "home:for_you", "home:popular_rent", "units", "similar", "unit" (lower-case letters, one
+ *  optional ":"). */
+export type Surface = `home:${string}` | 'units' | 'similar' | 'unit'
 
 /** Input: one event, as POST /me/events takes it. */
 export type TrackEvent = {

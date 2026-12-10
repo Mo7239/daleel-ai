@@ -302,6 +302,7 @@ class InteractionKind(StrEnum):
     IMPRESSION = "impression"       # a card was on screen (half of it, a second) — with where and at which position
     CLICK = "click"                 # a card was opened from a surface (home row, units page, similar, chat)
     FILTER = "filter"               # filters applied on the units page (context = the filters)
+    SEARCH = "search"               # Daleel searched a market for the customer in the chat (context = {"market": ..})
 
 
 class ModelKind(StrEnum):

@@ -59,6 +59,7 @@ def test_markdown_becomes_plain_sentences() -> None:
     assert speakable(reply, 600) == ("عندي ليك تلات اختيارات: شقة في عمارة B 418، 145 متر، "
                                      "دوبلكس في المرحلة الأولى، تحب أحجزلك معاينة؟")
     assert speakable("وسعرها 4,200,000 جنيه.", 600) == "وسعرها 4 مليون و200 ألف جنيه."
+    assert speakable("شقة RR-001 في ريحانة، وMG-003.", 600) == "شقة RR 001 في ريحانة، وMG 003."   # every project
 
 
 def test_a_long_reply_stops_at_its_last_full_sentence() -> None:

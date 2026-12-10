@@ -70,10 +70,11 @@ async def list_units(
     except ValidationError as exc:                       # min above max: the only check the query types can't do
         raise ValidationFailed(BAD_FILTERS_AR, detail=str(exc)) from exc
     shelf = _shelf(market, governorate, project, furnishing, land_use, utilities)
-    if sort == FOR_YOU and who is not None and market is Market.SALE:
+    if sort == FOR_YOU and who is not None:                              # every market's page (batch R3)
         customer_id = who.subject_id
         return await c.units.page(q, page, page_size,
-                                  order=lambda found: c.recommendations.order(customer_id, found), shelf=shelf)
+                                  order=lambda found: c.recommendations.order(customer_id, found, market),
+                                  shelf=shelf)
     return await c.units.page(q, page, page_size, shelf=shelf)
 
 

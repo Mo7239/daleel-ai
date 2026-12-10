@@ -13,6 +13,10 @@ A unit's score for one customer (0..100) mixes five components, each 0..1:
 Then the house rules: a rejected unit never comes back, a reason they rejected for (price, area, view ...) lowers the
 units that share it, and a row never shows a run of near-identical units. Every recommendation carries its reasons:
 the two components that pushed it most, said in Arabic ("في حدود ميزانيتك", "شبه A-019 اللي حفظتها").
+
+Every market is scored on its own (batch R3): a flat for rent is compared with flats for rent (its price is a month's
+rent, so the purchase budget says nothing about it), a plot with plots (its use, utilities and price per m²). A
+customer's Profile is cut to one market with `Profile.within` before scoring that market's units.
 """
 from __future__ import annotations
 
@@ -25,7 +29,7 @@ from datetime import date, datetime
 from daleel.core.config import RecoSettings
 from daleel.domain.catalog import FLOOR_BANDS, UnitDetails
 from daleel.domain.crm import FloorPref
-from daleel.domain.enums import ConstructionStatus, FeedbackReason, PreferenceField
+from daleel.domain.enums import ConstructionStatus, FeedbackReason, Market, PreferenceField
 
 
 # ---------------------------------------------------------------------------------------------------- the units
@@ -44,14 +48,24 @@ class Item:
     finishing: str
     phase: str
     ready: bool                  # its phase is built (delivered now)
-    delivery: date
+    delivery: date               # a rental's or a plot's: "متاحة من"
+    market: Market = Market.SALE
+    furnishing: str | None = None    # a flat for rent's (batch R3)
+    land_use: str | None = None      # a plot's
+    utilities: str | None = None     # a plot's
 
     @classmethod
-    def of(cls, u: UnitDetails) -> Item:
+    def of(cls, u: UnitDetails, market: Market = Market.SALE, *, furnishing: str | None = None,
+           land_use: str | None = None, utilities: str | None = None) -> Item:
         return cls(code=u.unit_code, unit_type=u.unit_type.value, type_ar=u.unit_type_ar, bedrooms=u.bedrooms,
                    price=u.price_egp, area=float(u.area_m2), garden=u.garden_m2 > 0, floor=u.floor,
                    view=u.view.value, finishing=u.finishing.value, phase=u.phase_code,
-                   ready=u.construction_status is ConstructionStatus.READY, delivery=u.delivery_date)
+                   ready=u.construction_status is ConstructionStatus.READY, delivery=u.delivery_date,
+                   market=market, furnishing=furnishing, land_use=land_use, utilities=utilities)
+
+    @property
+    def price_per_m2(self) -> float | None:
+        return self.price / self.area if self.price is not None and self.area > 0 else None
 
 
 def floor_band(floor: int) -> FloorPref:
@@ -96,6 +110,14 @@ class Profile:
     rejected: Mapping[str, FeedbackReason] = field(default_factory=dict)   # code → why
     positives: frozenset[str] = frozenset()                                # what co-occurrence starts from
 
+    def within(self, codes: frozenset[str] | set[str], market: Market) -> Profile:
+        """The same customer, seen from one market: only what they did with that market's units counts (a flat
+        they saved says nothing about the plots they'd like). The units page's filters are the sale page's."""
+        return Profile(stated=self.stated, signals=tuple(s for s in self.signals if s.code in codes),
+                       filters=self.filters if market is Market.SALE else (),
+                       liked=tuple(like for like in self.liked if like.code in codes), rejected=self.rejected,
+                       positives=frozenset(c for c in self.positives if c in codes))
+
 
 EMPTY = Profile()
 
@@ -120,6 +142,16 @@ class Scored:
 _STATED_WEIGHT = {PreferenceField.BUDGET_TOTAL: 3.0, PreferenceField.UNIT_TYPE: 3.0,
                   PreferenceField.GARDEN_REQUIRED: 2.0, PreferenceField.READY_NOW: 2.0}
 
+# what the customer told Daleel that can be held against a unit of each market (None: all of it). The budget is a
+# purchase budget (a month's rent is never saved as one); a phase, a delivery date or "ready now" belong to flats
+# to buy; a plot is only measured by the purchase budget.
+_STATED_FOR: dict[Market, frozenset[PreferenceField] | None] = {
+    Market.SALE: None,
+    Market.RENT: frozenset({PreferenceField.UNIT_TYPE, PreferenceField.GARDEN_REQUIRED, PreferenceField.VIEW,
+                            PreferenceField.FLOOR_PREF, PreferenceField.AREA_MIN}),
+    Market.LAND: frozenset({PreferenceField.BUDGET_TOTAL}),
+}
+
 
 def stated_fit(item: Item, prefs: Mapping[PreferenceField, str],
                slack: float) -> tuple[float, PreferenceField | None] | None:
@@ -127,7 +159,10 @@ def stated_fit(item: Item, prefs: Mapping[PreferenceField, str],
     or None when nothing usable was stated."""
     total = got = 0.0
     best: tuple[float, PreferenceField] | None = None
+    allowed = _STATED_FOR.get(item.market)
     for f, value in prefs.items():
+        if allowed is not None and f not in allowed:
+            continue
         m = _match(item, f, value, slack)
         if m is None:
             continue
@@ -221,15 +256,31 @@ def implicit_fit(item: Item, profile: Profile, items: Mapping[str, Item]) -> flo
             + 0.10 * (ready_share if item.ready else 1 - ready_share))
 
 
+def _close(x: float | None, y: float | None, near: float, far: float) -> float:
+    """1 within `near` (a share of y), 0 from `far` on, a straight line between; 0.5 when either is unknown."""
+    if x is None or y is None or y == 0:
+        return 0.5
+    gap = abs(x - y) / y
+    return 1.0 if gap <= near else 0.0 if gap >= far else 1 - (gap - near) / (far - near)
+
+
 def similarity(a: Item, b: Item) -> float:
-    """Two units' closeness 0..1: the same type, a close price and area, the same phase, view and floor band."""
-    def close(x: float | None, y: float | None, near: float, far: float) -> float:
-        if x is None or y is None or y == 0:
-            return 0.5
-        gap = abs(x - y) / y
-        return 1.0 if gap <= near else 0.0 if gap >= far else 1 - (gap - near) / (far - near)
-    return (0.35 * (a.unit_type == b.unit_type) + 0.25 * close(a.price, b.price, 0.15, 0.40)
-            + 0.15 * close(a.area, b.area, 0.15, 0.40) + 0.10 * (a.phase == b.phase)
+    """Two units' closeness 0..1, by what matters in their market (units of two markets are never alike):
+        for sale   the same type, a close price and area, the same phase, view and floor band
+        for rent   the same type, a close monthly rent and area, the same furnishing and phase
+        land       the same use, a close price per m² and area, the same utilities and phase"""
+    if a.market is not b.market:
+        return 0.0
+    if a.market is Market.RENT:
+        return (0.35 * (a.unit_type == b.unit_type) + 0.25 * _close(a.price, b.price, 0.15, 0.40)
+                + 0.15 * _close(a.area, b.area, 0.15, 0.40) + 0.15 * (a.furnishing == b.furnishing)
+                + 0.10 * (a.phase == b.phase))
+    if a.market is Market.LAND:
+        return (0.30 * (a.land_use == b.land_use) + 0.25 * _close(a.price_per_m2, b.price_per_m2, 0.10, 0.35)
+                + 0.20 * _close(a.area, b.area, 0.20, 0.60) + 0.15 * (a.utilities == b.utilities)
+                + 0.10 * (a.phase == b.phase))
+    return (0.35 * (a.unit_type == b.unit_type) + 0.25 * _close(a.price, b.price, 0.15, 0.40)
+            + 0.15 * _close(a.area, b.area, 0.15, 0.40) + 0.10 * (a.phase == b.phase)
             + 0.10 * (a.view == b.view) + 0.05 * (floor_band(a.floor) == floor_band(b.floor)))
 
 
@@ -350,7 +401,7 @@ def score(item: Item, profile: Profile, shared: Shared, items: Mapping[str, Item
     raw *= penalty(item, profile.rejected, items)
     pushes = sorted(((weights[k] * v, k) for k, v in parts.items() if v >= 0.5), reverse=True)
     said = tuple(dict.fromkeys(reasons[k] for _, k in pushes[:2] if reasons.get(k)))
-    if item.ready and len(said) < 2 and "جاهزة للاستلام" not in " ".join(said):
+    if item.market is Market.SALE and item.ready and len(said) < 2 and "جاهزة للاستلام" not in " ".join(said):
         said = (*said, "جاهزة للاستلام")
     return Scored(code=item.code, score=round(100 * raw), reasons=said, parts=parts)
 

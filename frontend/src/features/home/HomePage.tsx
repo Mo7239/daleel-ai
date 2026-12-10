@@ -19,25 +19,43 @@ import { Icon } from '@/components/ui/Icon'
 import { order } from '@/components/ui/order'
 import { Reveal } from '@/components/ui/Reveal'
 import { CardsRow, CardsRowSkeleton } from '@/components/units/CardsRow'
-import { isApiError, recommendationsApi, unitsApi, type HomeFeed, type HomeRow, type HomeRowKey, type UnitFilters } from '@/lib/api'
+import { isApiError, recommendationsApi, unitsApi, type HomeFeed, type HomeMarket, type HomeRow, type HomeRowKind, type UnitFilters } from '@/lib/api'
 
 import { ProjectShowcase } from './ProjectShowcase'
 
 /** The last answer, labelled with the request it answers (while it differs from the current one: loading). */
 type Answer = { key: string; feed: HomeFeed | null; error: string | null }
 
-/** What each row adds under its title, and where its "شوف الكل" goes (rows without one have no full list). */
-const ROWS: Record<HomeRowKey, { note: string; more?: { to: string; label?: string } }> = {
-  for_you: { note: 'مرتبة من اللي قلته لدليل واللي فتحته وحفظته.', more: { to: '/units?sort=for_you', label: 'كل الوحدات بالترتيب ده' } },
-  continue: { note: 'وحدات فتحتها قبل كده، لو حابب تبص عليها تاني.' },
-  similar: { note: 'قريبة من الوحدات اللي حفظتها في المفضلة.' },
-  budget: { note: 'متاحة وسعرها في حدود الميزانية اللي قلتها.' },
-  ready: { note: 'تستلمها وتسكن على طول.', more: { to: '/units?ready=1' } },
-  popular: { note: 'الوحدات اللي الناس بتفتحها وتحفظها أكتر اليومين دول.' },
+/** What each kind of row adds under its title. */
+const NOTES: Record<HomeRowKind, string> = {
+  for_you: 'مرتبة من اللي قلته لدليل واللي فتحته وحفظته.',
+  continue: 'وحدات فتحتها قبل كده، لو حابب تبص عليها تاني.',
+  similar: 'قريبة من الوحدات اللي حفظتها في المفضلة.',
+  budget: 'متاحة وسعرها في حدود الميزانية اللي قلتها.',
+  ready: 'تستلمها وتسكن على طول.',
+  available: 'المتاحة دلوقتي الأول، وبعدها الأقرب.',
+  popular: 'الوحدات اللي الناس بتفتحها وتحفظها أكتر اليومين دول.',
+}
+
+/** Each market's page, its name on a row's badge, and what "مرتبة ليك" calls its units. */
+const MARKETS: Record<HomeMarket, { page: string; badge: string; all: string }> = {
+  sale: { page: '/units', badge: 'تمليك', all: 'كل الوحدات بالترتيب ده' },
+  rent: { page: '/rent', badge: 'إيجار', all: 'كل شقق الإيجار بالترتيب ده' },
+  land: { page: '/lands', badge: 'أراضي', all: 'كل الأراضي بالترتيب ده' },
+}
+
+/** Where a row's "شوف الكل" goes (rows without one have no full list). */
+function moreOf(row: HomeRow): { to: string; label?: string } | undefined {
+  if (!row.market) return undefined
+  const m = MARKETS[row.market]
+  if (row.kind === 'for_you') return { to: `${m.page}?sort=for_you`, label: m.all }
+  if (row.kind === 'ready') return { to: '/units?ready=1' }
+  if (row.kind === 'available') return { to: `${m.page}?sort=delivery_asc` }
+  return undefined
 }
 
 /** Rows that need something known about the customer: none of them yet = the "tell Daleel" card. */
-const LEARNED: HomeRowKey[] = ['continue', 'similar', 'budget']
+const LEARNED: HomeRowKind[] = ['continue', 'similar', 'budget']
 
 const LOAD_FAILED = 'مقدرناش نجيب الترشيحات دلوقتي.'
 
@@ -76,7 +94,7 @@ export function HomePage() {
   const loading = answer.key !== requestKey
   const feed = loading ? null : answer.feed
   const error = loading ? null : answer.error
-  const learnedLittle = feed !== null && feed.personalized && !feed.rows.some((r) => LEARNED.includes(r.key))
+  const learnedLittle = feed !== null && feed.personalized && !feed.rows.some((r) => LEARNED.includes(r.kind))
   return (
     <div className="mx-auto max-w-[1440px] px-4 pb-20 sm:px-8 lg:px-12">
       <Opening name={signedIn ? (customer?.first_name ?? null) : null} visitor={status === 'guest'} facts={facts} />
@@ -130,6 +148,8 @@ export function HomePage() {
 }
 
 function Rows({ rows, visitor, learnedLittle }: { rows: HomeRow[]; visitor: boolean; learnedLittle: boolean }) {
+  // one market on the page: its rows need no badge; more than one: each row says whose units it holds
+  const mixed = new Set(rows.map((r) => r.market).filter(Boolean)).size > 1
   return (
     <div className="space-y-16">
       {rows.map((row, i) => (
@@ -138,10 +158,11 @@ function Rows({ rows, visitor, learnedLittle }: { rows: HomeRow[]; visitor: bool
             <CardsRow
               id={`row-${row.key}`}
               title={row.title_ar}
-              note={ROWS[row.key].note}
+              badge={mixed && row.market ? MARKETS[row.market].badge : undefined}
+              note={NOTES[row.kind]}
               cards={row.cards}
               surface={`home:${row.key}`}
-              more={ROWS[row.key].more}
+              more={moreOf(row)}
             />
           </Reveal>
           {i === 0 && visitor && <SignUpBand />}

@@ -26,8 +26,8 @@ function feed(body: HomeFeed) {
 const VISITOR: HomeFeed = {
   personalized: false,
   rows: [
-    { key: 'popular', title_ar: 'الأكتر مشاهدة الأسبوع ده', cards: [rec(card(), 'من الأكتر مشاهدة الأسبوع ده'), rec(B104, 'من الأكتر مشاهدة الأسبوع ده')] },
-    { key: 'ready', title_ar: 'جاهزة للاستلام', cards: [rec(card(), 'جاهزة للاستلام'), rec(B104, 'جاهزة للاستلام')] },
+    { key: 'popular', kind: 'popular', market: 'sale', title_ar: 'الأكتر مشاهدة الأسبوع ده', cards: [rec(card(), 'من الأكتر مشاهدة الأسبوع ده'), rec(B104, 'من الأكتر مشاهدة الأسبوع ده')] },
+    { key: 'ready', kind: 'ready', market: 'sale', title_ar: 'جاهزة للاستلام', cards: [rec(card(), 'جاهزة للاستلام'), rec(B104, 'جاهزة للاستلام')] },
   ],
 }
 
@@ -53,8 +53,8 @@ describe('<HomePage />', () => {
     const { tokens, handlers } = feed({
       personalized: true,
       rows: [
-        { key: 'for_you', title_ar: 'مختارة ليك', cards: [rec(), rec(B104, 'أقل من ميزانيتك بـ 1.5 مليون')] },
-        { key: 'similar', title_ar: 'شبه اللي عجبك', cards: [rec(B104, 'شبه A-019 اللي حفظتها'), rec(card({ code: 'C-301', url: '/units/C-301' }), 'شبه A-019 اللي حفظتها')] },
+        { key: 'for_you', kind: 'for_you', market: 'sale', title_ar: 'مختارة ليك', cards: [rec(), rec(B104, 'أقل من ميزانيتك بـ 1.5 مليون')] },
+        { key: 'similar', kind: 'similar', market: 'sale', title_ar: 'شبه اللي عجبك', cards: [rec(B104, 'شبه A-019 اللي حفظتها'), rec(card({ code: 'C-301', url: '/units/C-301' }), 'شبه A-019 اللي حفظتها')] },
       ],
     })
     renderApp('/', { as: SARA, handlers })
@@ -66,6 +66,7 @@ describe('<HomePage />', () => {
     expect(screen.getAllByText('شبه A-019 اللي حفظتها')).toHaveLength(2)
     expect(screen.queryByText('خلّي دليل يختارلك')).not.toBeInTheDocument()
     expect(screen.queryByText('عاوز ترشيحات أدق؟')).not.toBeInTheDocument() // we know enough about her
+    expect(screen.queryByText('تمليك')).not.toBeInTheDocument() // one market on the page: no badges
     expect(tokens).toEqual(['Bearer tok-sara'])
   })
 
@@ -75,7 +76,7 @@ describe('<HomePage />', () => {
       http.get(`${API}/recommendations/home`, () =>
         ++calls === 1
           ? apiError(503, 'unavailable', 'الخدمة مش متاحة دلوقتي.')
-          : HttpResponse.json({ personalized: true, rows: [{ key: 'for_you', title_ar: 'مختارة ليك', cards: [rec(), rec(B104)] }] }),
+          : HttpResponse.json({ personalized: true, rows: [{ key: 'for_you', kind: 'for_you', market: 'sale', title_ar: 'مختارة ليك', cards: [rec(), rec(B104)] }] }),
       ),
     ]
     const { user } = renderApp('/', { as: SARA, handlers })
@@ -83,5 +84,30 @@ describe('<HomePage />', () => {
     await user.click(screen.getByRole('button', { name: 'حاول تاني' }))
     expect(await screen.findByText('عاوز ترشيحات أدق؟')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'ابدأ مع دليل' })).toHaveAttribute('href', '/chat')
+  })
+
+  it('a customer after two markets: each row says whose units it holds, and its full list is that market\'s page', async () => {
+    const flat = card({ code: 'RR-001', url: '/units/RR-001' })
+    const { handlers } = feed({
+      personalized: true,
+      rows: [
+        { key: 'for_you_rent', kind: 'for_you', market: 'rent', title_ar: 'مختارة ليك', cards: [rec(flat, 'شقة 3 غرف زي ما طلبت'), rec(card({ code: 'RR-002', url: '/units/RR-002' }))] },
+        { key: 'continue', kind: 'continue', market: null, title_ar: 'كمّل من حيث وقفت', cards: [rec(flat, 'فتحتها قبل كده'), rec(B104, 'فتحتها قبل كده')] },
+        { key: 'available_rent', kind: 'available', market: 'rent', title_ar: 'أقرب شقق متاحة للسكن', cards: [rec(flat, 'متاحة دلوقتي'), rec(card({ code: 'RR-003', url: '/units/RR-003' }), 'متاحة دلوقتي')] },
+        { key: 'for_you', kind: 'for_you', market: 'sale', title_ar: 'مختارة ليك', cards: [rec(), rec(B104)] },
+      ],
+    })
+    renderApp('/', { as: SARA, handlers })
+    const lists = await screen.findAllByRole('list', { name: 'مختارة ليك' })
+    expect(lists).toHaveLength(2)
+    const badge = (list: HTMLElement) => within(list.closest('section') as HTMLElement).getByText(/^(إيجار|تمليك|أراضي)$/)
+    expect(badge(lists[0] as HTMLElement)).toHaveTextContent('إيجار') // whose units each row holds
+    expect(badge(lists[1] as HTMLElement)).toHaveTextContent('تمليك')
+    expect(badge(screen.getByRole('list', { name: 'أقرب شقق متاحة للسكن' }))).toHaveTextContent('إيجار')
+    expect(within(screen.getByRole('list', { name: 'كمّل من حيث وقفت' }).closest('section') as HTMLElement).queryByText(/^(إيجار|تمليك)$/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'كل شقق الإيجار بالترتيب ده' })).toHaveAttribute('href', '/rent?sort=for_you')
+    expect(screen.getByRole('link', { name: 'كل الوحدات بالترتيب ده' })).toHaveAttribute('href', '/units?sort=for_you')
+    expect(screen.getByRole('link', { name: 'شوف الكل' })).toHaveAttribute('href', '/rent?sort=delivery_asc')
+    expect(screen.getByText('المتاحة دلوقتي الأول، وبعدها الأقرب.')).toBeInTheDocument()
   })
 })

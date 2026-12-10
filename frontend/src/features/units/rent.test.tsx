@@ -76,8 +76,8 @@ describe('إيجار', () => {
     expect(flat).toHaveTextContent('متاحة دلوقتي')
     expect(flat).toHaveTextContent('المنصورة، الدقهلية')
     expect(asked[0]?.get('market')).toBe('rent')
-    expect(asked[0]?.get('sort')).toBe('price_asc') // a signed-in customer still gets the cheapest first here
-    expect(screen.queryByRole('option', { name: 'الأنسب ليك' })).not.toBeInTheDocument()
+    expect(asked[0]?.get('sort')).toBe('for_you') // a signed-in customer: their order here too (batch R3)
+    expect(screen.getAllByRole('option', { name: 'الأنسب ليك' }).length).toBeGreaterThan(0)
     expect(screen.queryByRole('group', { name: 'المرحلة' })).not.toBeInTheDocument()
 
     expect(within(screen.getByRole('group', { name: 'المشروع' })).getByRole('button', { name: /دسوق/ })).toBeInTheDocument()
@@ -86,7 +86,7 @@ describe('إيجار', () => {
     await user.click(within(screen.getByRole('group', { name: 'الفرش' })).getByRole('button', { name: /مفروشة/ }))
     expect(router.state.location.search).toBe('?governorate=dakahlia&furnishing=furnished')
     await screen.findByRole('button', { name: 'شيل فلتر مفروشة' })
-    expect(asked.at(-1)?.toString()).toBe('market=rent&governorate=dakahlia&furnishing=furnished&sort=price_asc&page=1')
+    expect(asked.at(-1)?.toString()).toBe('market=rent&governorate=dakahlia&furnishing=furnished&sort=for_you&page=1')
   })
 
   it("a flat for rent's page: its terms, a monthly rent, no building progress and no plans", async () => {

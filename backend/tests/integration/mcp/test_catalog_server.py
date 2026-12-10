@@ -16,11 +16,18 @@ from tests.unit.domain.test_tours import FLAT
 
 from daleel.core.clock import FixedClock
 from daleel.core.config import CrmSettings
-from daleel.db.models import Building, Customer, LayoutRoom, Phase, Project, Unit, UnitLayout
+from daleel.db.models import Building, Customer, InteractionEvent, LayoutRoom, Phase, Project, Unit, UnitLayout
 from daleel.db.session import Database
 from daleel.db.uow import UnitOfWork
 from daleel.domain.crm import PreferenceUpdate
-from daleel.domain.enums import ActorType, FeedbackReason, PreferenceField, PreferenceStatus, UnitFeedback
+from daleel.domain.enums import (
+    ActorType,
+    FeedbackReason,
+    InteractionKind,
+    PreferenceField,
+    PreferenceStatus,
+    UnitFeedback,
+)
 from daleel.domain.tours import LayoutFile, room_facts
 from daleel.mcp_servers.auth import Caller
 from daleel.mcp_servers.catalog import build_catalog_server
@@ -31,6 +38,7 @@ from daleel.services.hot_lead import HotLeadEvaluator
 from daleel.services.leads import ProjectDirectory
 from daleel.services.listings import ListingService
 from daleel.services.pricing import PricingService
+from daleel.services.search_trail import SearchTrail
 from daleel.services.tickets import TicketDesk
 
 CAIRO = ZoneInfo("Africa/Cairo")
@@ -206,3 +214,27 @@ async def test_no_plan_and_no_such_room_come_back_readable(client: Client[Any], 
         await client.call_tool("get_route_in_unit", {"unit_code": "A-019", "to_room": "الجراج"})
     with pytest.raises(ToolError, match="مالهاش مسقط"):
         await client.call_tool("get_unit_layout", {"unit_code": "B-405"})
+
+
+async def test_a_search_notes_its_market_for_the_recommender(seeded_db: Database, customer: uuid.UUID) -> None:
+    """Batch R4: each search tool writes one "search" event (its market) — once per market within half an hour —
+    and answers exactly as without it."""
+    pricing = PricingService(seeded_db, CLOCK)
+    catalog = CatalogService(seeded_db, pricing, ProjectDirectory(seeded_db, "DALEEL"))
+    caller = Caller(customer_id=customer, conversation_id=uuid.uuid4())
+    server = build_catalog_server(catalog, ListingService(seeded_db, pricing, catalog), InsideDesk(seeded_db),
+                                  caller=lambda: caller, trail=SearchTrail(seeded_db, CLOCK))
+    async with Client(server) as c:
+        plain = await _call(c, "search_units", {"filters": {"unit_types": ["apartment_3br"]}})
+        again = await _call(c, "search_units", {"filters": {"unit_types": ["apartment_3br"]}})
+        await _call(c, "search_lands", {"filters": {}})
+        await _call(c, "search_rentals", {"filters": {}})
+    assert plain == again                                                  # the answer is the search's alone
+    async with seeded_db.session() as s:
+        rows = (await s.execute(select(InteractionEvent.kind, InteractionEvent.unit_id, InteractionEvent.surface,
+                                       InteractionEvent.context)
+                                .where(InteractionEvent.customer_id == customer))).all()
+    assert sorted(r.context["market"] for r in rows) == ["land", "rent", "sale"]     # the two sale searches: one
+    assert {(r.kind, r.unit_id, r.surface) for r in rows} == {(InteractionKind.SEARCH, None, "chat")}
+    assert {r.context["tool"] for r in rows} == {"search_units", "search_lands", "search_rentals"}
+
